@@ -1,0 +1,36 @@
+# ADR-005: Two GCP Projects vs. One for Hosting and Lab Workloads
+
+**Date:** 2026
+**Status:** Accepted
+
+## Context
+
+The GCP expansion adds two distinct workload categories:
+1. Production hosting — `ReneeBuilds.com` static site, Cloud CDN, Cloud DNS
+2. Lab IAM environment — synthetic service accounts for reconciliation testing
+
+These could be placed in a single GCP project (simpler management) or
+separated into two projects (cleaner IAM boundary).
+
+## Decision
+
+**Two GCP projects: `reneebuilds-hosting` and `sc300-gcp-lab`.**
+
+## Consequences
+
+**Positive:**
+- Clean IAM boundary: the reconciliation service account's
+  `roles/cloudasset.viewer` scope on `sc300-gcp-lab` cannot reach
+  production hosting resources in `reneebuilds-hosting`
+- Billing separation: production hosting costs tracked independently
+  from lab resource usage
+- Production infra is isolated from the deliberate drift simulation —
+  the orphan-svc@ service account created in the lab project cannot
+  affect the hosting project
+- Mirrors enterprise practice: production and non-production workloads
+  in separate GCP projects under a resource hierarchy
+
+**Negative:**
+- Two projects to manage instead of one — slightly more console navigation
+- WIF configuration must be scoped per-project
+- Cost: both projects use free-tier resources; no material cost difference
