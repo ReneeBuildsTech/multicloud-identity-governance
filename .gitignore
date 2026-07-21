@@ -1,0 +1,17 @@
+.env
+*.key
+*.pem
+*.csr
+*.json.key
+venv/
+db/*.db
+logs/
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+Thumbs.db
+*.tfstate
+*.tfstate.backup
+.terraform/
+*.cast
