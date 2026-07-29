@@ -165,3 +165,13 @@ Inventory records, not live key-creation events, so a fixture representing
 a USER_MANAGED key on orphan-svc exercises the same detection path a real
 key would. Arguably more realistic than the original plan — real orgs
 routinely have accounts you don't control the policy on.
+
+## AWS Drift Subject — orphan-drift-user
+Created orphan-drift-user with no MFA device attached and one deactivated
+access key. Real AWS credential report confirms mfa_active=false and
+access_key_1_active=false. access_key_1_last_rotated reflects actual
+creation date (2026-07-29), not the originally planned 90-day-old
+characteristic — same constraint as the GCP key-sprawl pivot: live AWS
+resources can't be artificially aged. The "90-day-old inactive key" aging
+attribute will be simulated via fixture data in Phase 4.7, consistent with
+the GCP_SA_KEY_SPRAWL approach.
