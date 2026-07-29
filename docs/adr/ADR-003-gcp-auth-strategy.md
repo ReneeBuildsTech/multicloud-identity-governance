@@ -1,7 +1,7 @@
 # ADR-003: GCP Authentication Strategy for RHEL Reconciliation Script
 
 **Date:** 2026
-**Status:** Accepted
+**Status:** Accepted — unaffected by ADR-006 scope revision
 
 ## Context
 
@@ -30,7 +30,8 @@ to exchange for a GCP access token scoped to `roles/cloudasset.viewer` and
 
 The GCP WIF configuration (provider + attribute mapping) is stored in AWS
 Secrets Manager alongside the Okta token — single secrets management plane
-for all four identity systems.
+for all identity systems in the current build (Okta + AWS + GCP; Entra ID
+would join this same plane in Phase 7, per ADR-006).
 
 ## Consequences
 

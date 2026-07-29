@@ -1,0 +1,146 @@
+# Build Log — Multicloud Identity Governance & Entitlement Engine
+
+Chronological record of the build process. Complements the ADRs (which
+capture *decisions*, not sequence) and the Handoff Summary (which captures
+*current state*, not history). This document is raw source material for
+the eventual blog post series, particularly the "derailment" post.
+
+---
+
+## Day 1–2 — Azure Tenant Creation Attempt
+
+- Began Phase 0 under original tri-cloud scope (Okta + AWS + Entra ID + GCP)
+- Azure Free Trial signed up; subscription showed Active/Owner but Cost
+  Management displayed "You don't have permission to view credits"
+- Entra tenant creation Subscription picker would not populate; "update
+  subscription filter" dialog looped without resolving
+- Filed Microsoft support ticket — no response received for the full
+  duration of the issue (6+ days)
+
+## Day 2–3 — Diagnostic Elimination
+
+- Full sign-out, cache clear, re-authentication in clean sessions — no change
+- Tested across 3 separate browsers (Chrome, Edge, a second Chromium
+  browser) — ruled out client-side/session cause entirely
+- Cost Management "Not available" issue resolved on its own after ~2 days,
+  unrelated to the tenant creation blocker (mentioned here because it's a
+  good demonstration that not every symptom shares a root cause)
+- PIM / role-activation theory investigated and ruled out — tenant is Entra
+  Free tier, where PIM's eligible/active role model doesn't apply;
+  "My roles" table was correctly blank
+
+## Day 3–4 — Root Cause Identified
+
+- Microsoft Copilot support chat confirmed the subscription
+  (`DENYLIST_ENTRY_25`) was `Enabled` on the backend —
+  ruled out a stale/broken subscription
+- An in-portal notice surfaced: *"Customers must own a paid license to
+  create Microsoft Entra Workforce tenant"* — this was the actual root
+  cause. Confirmed via research: Microsoft requires a paid (non-trial)
+  Entra ID P1/P2 license to create an additional tenant on an existing
+  account, an anti-abuse policy change, not a bug
+
+## Day 4–5 — Workaround Attempts
+
+- Fresh-account signup attempted (`azure.microsoft.com/free`, new email
+  alias) to sidestep the "additional tenant" restriction — failed, Microsoft's
+  signup validation now rejects `+alias` email formats
+- Second fresh-account attempt with a genuinely different email, same
+  phone/card as the original account — failed with "not eligible for a free
+  account." Confirmed: free trial eligibility checks card and phone number,
+  not just email
+- Considered Microsoft 365 Business Standard trial — ruled out, doesn't
+  include Entra ID P1 (only Business Premium does, and even that would
+  likely fail the same trial-license gate)
+- Attempted Pay-As-You-Go upgrade + direct Entra ID P1 purchase — hit
+  "Login is not supported for consumer users without business presence"
+  across multiple purchase paths (`admin.cloud.microsoft`, Org Settings,
+  Azure Portal Entra ID Licenses) — a second, separate gate: the account is
+  flagged consumer/personal with no "business presence," blocking access to
+  license-purchase UI entirely
+
+## Day 5–6 — Decision Point
+
+- Original Microsoft account abandoned — nothing else was tied to it,
+  created solely for this project
+- Plan made to close the account entirely (`account.microsoft.com` → Close
+  account) and attempt a genuinely clean signup with new email, phone,
+  card, and device — full identity-signal separation
+- Considered dropping Azure/SC-300 entirely in favor of an AWS+GCP-only
+  project scope
+
+## Day 6 — Scope Decision
+
+- **Decision: build AWS + GCP first. Defer Microsoft Entra ID to a
+  documented future Phase 7.** Full reasoning captured in ADR-006.
+- Reasoning: the project's core engineering contribution (reconciliation
+  logic, ADR discipline, cross-cloud auth strategy) doesn't require Entra
+  ID specifically to demonstrate; SC-300 alignment was a bonus framing, not
+  the load-bearing value; six days spent fighting a platform's onboarding
+  flow is not a good trade for a portfolio piece meant to demonstrate
+  engineering judgment
+- All 10 non-Azure-dependent Phase 0 steps (already completed under the
+  original scope) confirmed to require zero rework under the new scope
+- Project renamed: `entra-multicloud-governance` (planned, never actually
+  created on GitHub) → `multicloud-identity-governance`, display title
+  "Multicloud Identity Governance & Entitlement Engine"
+- Local working directory renamed `sc300-multicloud` →
+  `multicloud-identity-governance`
+- Canonical source of truth revised: Entra ID → Okta (ADR-001 superseded
+  in part by ADR-006)
+- Downstream repo cross-references (`okta-siem-stage2`) updated to remove
+  Entra ID PIM-specific claims, replaced with generic reconciliation
+  findings language pointing to ADR-006
+
+## Day 6 (continued) — Project Strengthening Pass
+
+Six improvements identified and scoped into the active walkthrough
+(Phase 4 and new Phase 6.5) rather than treated as a separate future
+backlog:
+
+1. **Remediation circuit breaker** (ADR-007) — halts automated remediation
+   and alerts distinctly if a single run would remediate more than a
+   configured threshold of accounts
+2. **Test suite** — unit tests for diff/classification logic, an idempotency
+   test (double-run, assert no duplicates), a failure-injection test
+   (simulate one API down mid-run), and a circuit breaker test
+3. **CI workflow** — `pytest` + `gitleaks` running on every PR
+4. **Meta-monitoring heartbeat** — separate alert if no successful
+   reconciliation run completes within 12 hours, catching silent pipeline
+   failures the main engine can't detect about itself
+5. **Public status page** — lightweight, read-only, no-auth findings/
+   remediation summary, solving the "recruiter can't easily view
+   QuickSight" access problem
+6. **Scaling considerations doc** (`SCALING.md`) and **AI security tie-in**
+   (Bedrock-generated risk narratives, consistent with the existing
+   `iam-auditor-ai` platform trajectory) — both scoped as Phase 6.5
+   additions, kept optional/non-blocking for the core engine
+
+## Documentation Consolidated (Day 6, end of session)
+
+- New active walkthrough (`Walkthrough_v1.md`) written, superseding the
+  original for Phases 0 and forward; original retained as Phase 7 reference
+  only
+- Handoff summary rewritten to reflect the scope decision rather than an
+  Azure-blocker-in-progress framing
+- Project Summary retitled and revised (v5 → v6): dropped tri-cloud/4-plane
+  language throughout, added ADR-007 and Phase 6.5 to Key Numbers/ADR table,
+  removed SC-300 from near-term certification sequencing
+- `SCREENSHOT_LOG.md` recreated: Phase 0 marked complete, Phase 1–3 marked
+  deferred (not deleted), Phase 4 checklist rewritten for Okta-based
+  findings, Phase 6.5 checklist added
+- ADR-001, ADR-002, ADR-004 given revision/adaptation notes rather than
+  being rewritten outright — preserves original decision context while
+  clearly marking what changed for the current build
+- ADR-007 (circuit breaker) added as new
+
+---
+
+## Open Items Going Into Next Session
+
+- [ ] Confirm local folder actually renamed `sc300-multicloud` →
+      `multicloud-identity-governance` (was planned, not confirmed executed)
+- [ ] Confirm original Microsoft/Azure account closure was completed
+- [ ] Commit all revised ADRs (001, 002, 004, 007) and new docs
+      (`SCREENSHOT_LOG.md`, this build log) to `docs/`
+- [ ] Begin Phase 4.1 — Okta org setup

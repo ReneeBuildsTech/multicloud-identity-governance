@@ -1,7 +1,7 @@
 # ADR-005: Two GCP Projects vs. One for Hosting and Lab Workloads
 
 **Date:** 2026
-**Status:** Accepted
+**Status:** Accepted — unaffected by ADR-006 scope revision
 
 ## Context
 

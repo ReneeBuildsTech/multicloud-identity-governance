@@ -1,7 +1,15 @@
 # ADR-001: Canonical Source of Truth for Cross-Cloud Identity Reconciliation
 
 **Date:** 2026
-**Status:** Accepted
+**Status:** Superseded in part — see revision note below
+
+> **Revision note (2026-07-27):** The canonical source of truth described in
+> this ADR is Microsoft Entra ID, chosen under the original tri-cloud
+> project scope. That scope has changed — see **ADR-006**. For the current
+> build, **Okta is the canonical source of truth**, not Entra ID. This
+> document is preserved unchanged below for historical context and for
+> Phase 7 (Entra ID re-integration), at which point this decision should be
+> revisited rather than assumed to apply as originally written.
 
 ## Context
 
