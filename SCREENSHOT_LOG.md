@@ -20,8 +20,8 @@ Phase 7.
 - [x] P4_okta_users_provisioned.png
 - [x] P4_okta_token_created.png — captured (token rotated for screenshot
       completeness, see BUILD_LOG.md)
-- [ ] P4_gcp_wif_provider_created.png
-- [ ] P4_secrets_stored.png
+- [x] P4_gcp_wif_provider_created.png
+- [x] P4_secrets_stored.png
 - [ ] P4_drift_subjects_planted.png
 - [ ] P4_reconciliation_diff_output.png
 - [ ] P4_sqlite_row_inserted.png
