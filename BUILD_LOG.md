@@ -184,3 +184,19 @@ instead of trusting the cached credential report column. Access key
 status still sourced from the credential report, since key rotation/usage
 data isn't available via a faster API. More accurate design overall, not
 just a workaround for the stale-data symptom.
+
+## GCP Client — Two Environment Issues Resolved
+1. WIF auth initially failed with a 120s timeout trying to reach
+   169.254.169.254 (AWS EC2 Instance Metadata Service) — google-auth's AWS
+   credential source assumes it's running on EC2. Fixed by exporting
+   AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_REGION as environment
+   variables manually for local dev testing. Needs a proper solution before
+   reconcile.py runs unattended via systemd (Phase 4.9) — flagged for later.
+2. Cloud Asset API was never enabled on DENYLIST_ENTRY_28 (separate from the
+   three APIs enabled in Phase 4.2 for WIF itself). Enabled via
+   `gcloud services enable cloudasset.googleapis.com --project=DENYLIST_ENTRY_28`.
+
+get_service_accounts_with_keys() now correctly returns {} — orphan-svc has
+no real key (org policy block, see earlier ADR/BUILD_LOG entry), and no
+other service account in the project has a user-managed key either.
+Confirms the fixture-based GCP_SA_KEY_SPRAWL simulation approach is sound.
