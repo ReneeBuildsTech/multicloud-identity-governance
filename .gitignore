@@ -15,3 +15,4 @@ Thumbs.db
 *.tfstate.backup
 .terraform/
 *.cast
+terraform/wif/wif_config.json
