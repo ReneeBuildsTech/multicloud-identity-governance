@@ -25,7 +25,7 @@ All non-Azure-dependent Phase 0 work is complete. Summary, not a replay:
 
 | Area | Status | Detail |
 |---|---|---|
-| GCP projects | [DONE] | `reneebuilds-hosting`, `sc300-gcp-lab` created; Cloud Asset, IAM, Resource Manager, Storage, DNS, IAM Credentials APIs enabled |
+| GCP projects | [DONE, revised] | `reneebuilds-hosting` unchanged; `sc300-gcp-lab` deleted and replaced with `DENYLIST_ENTRY_28` prior to Phase 4 |
 | Cloudflare | [DONE] | API token + Zone ID recorded (not yet in `.env` — see 0.1 below) |
 | RHEL session tooling | [DONE] | Clock sync/network check pattern established; `session_start.sh` 6-check idempotent startup script built and tested |
 | Project scaffold | [DONE] | Directory structure created under `~/multicloud-identity-governance` (renamed from `sc300-multicloud`) |
@@ -133,7 +133,7 @@ aws secretsmanager create-secret \
   ARNs (Okta + GCP WIF) → `P4_secrets_stored.png`
 
 ### 4.3 — [NEXT] Deliberate drift subjects
-- GCP: create `orphan-svc@sc300-gcp-lab.iam.gserviceaccount.com` with a
+- GCP: create `orphan-svc@DENYLIST_ENTRY_28.iam.gserviceaccount.com` with a
   `USER_MANAGED` key (intentional `GCP_SA_KEY_SPRAWL` finding)
 - AWS: one IAM user with no MFA and a 90-day-old inactive access key
 - Document both in `docs/adr/` or a `DRIFT_SUBJECTS.md` — needed later for

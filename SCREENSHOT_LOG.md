@@ -1,0 +1,1 @@
+- [x] P4_okta_token_created.png — captured (token rotated for screenshot completeness, see BUILD_LOG.md)

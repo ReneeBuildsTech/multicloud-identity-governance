@@ -144,3 +144,4 @@ backlog:
 - [ ] Commit all revised ADRs (001, 002, 004, 007) and new docs
       (`SCREENSHOT_LOG.md`, this build log) to `docs/`
 - [ ] Begin Phase 4.1 — Okta org setup
+- API token rotated same-day to capture missed confirmation screenshot; no functional impact, old token revoked
