@@ -175,3 +175,12 @@ characteristic — same constraint as the GCP key-sprawl pivot: live AWS
 resources can't be artificially aged. The "90-day-old inactive key" aging
 attribute will be simulated via fixture data in Phase 4.7, consistent with
 the GCP_SA_KEY_SPRAWL approach.
+
+## AWS Client — MFA Check Moved to Live API
+Discovered IAM credential reports only refresh once every 4 hours, causing
+stale mfa_active values after remediating DENYLIST_ENTRY_27. Fixed by having
+get_findings_data() call list_mfa_devices() directly for MFA status
+instead of trusting the cached credential report column. Access key
+status still sourced from the credential report, since key rotation/usage
+data isn't available via a faster API. More accurate design overall, not
+just a workaround for the stale-data symptom.

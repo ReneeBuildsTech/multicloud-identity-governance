@@ -1,0 +1,76 @@
+"""
+aws_client.py — Wraps AWS IAM to fetch MFA status and the credential
+report. Returns normalized data so diff.py never needs to know AWS's
+raw response shapes.
+"""
+
+import boto3
+import csv
+import io
+import time
+
+class AWSClient:
+    def __init__(self, region: str):
+        self.iam = boto3.client("iam", region_name=region)
+
+    def get_users(self) -> list[str]:
+        """Returns a list of all IAM usernames in the account."""
+        usernames = []
+        paginator = self.iam.get_paginator("list_users")
+        for page in paginator.paginate():
+            usernames.extend(u["UserName"] for u in page["Users"])
+        return usernames
+
+    def has_mfa(self, username: str) -> bool:
+        """Returns True if the given IAM user has at least one MFA device."""
+        response = self.iam.list_mfa_devices(UserName=username)
+        return len(response["MFADevices"]) > 0
+
+    def get_credential_report(self) -> list[dict]:
+        """
+        Generates (if needed) and fetches the IAM credential report,
+        returning it as a list of dicts — one per user row.
+        """
+        # Kick off report generation; poll until ready
+        for _ in range(10):
+            status = self.iam.generate_credential_report()
+            if status["State"] == "COMPLETE":
+                break
+            time.sleep(2)
+
+        response = self.iam.get_credential_report()
+        raw_csv = response["Content"].decode("utf-8")
+        reader = csv.DictReader(io.StringIO(raw_csv))
+        return list(reader)
+
+    def get_findings_data(self) -> dict:
+        """
+        Returns normalized data diff.py needs:
+        {
+          "username": {
+            "mfa_active": bool,
+            "access_key_1_active": bool,
+            "access_key_1_last_rotated": str,
+          },
+          ...
+        }
+        MFA status is checked live via list_mfa_devices() rather than the
+        credential report's mfa_active column, since that report only
+        refreshes once every 4 hours and can return stale MFA status.
+        Access key status still comes from the credential report, since
+        key activity data isn't available via a faster-refreshing API.
+        Skips the <root_account> pseudo-user — not a real IAM identity
+        and not something this project remediates.
+        """
+        report = self.get_credential_report()
+        result = {}
+        for row in report:
+            username = row["user"]
+            if username == "<root_account>":
+                continue
+            result[username] = {
+                "mfa_active": self.has_mfa(username),  # live check, not cached report
+                "access_key_1_active": row["access_key_1_active"] == "true",
+                "access_key_1_last_rotated": row["access_key_1_last_rotated"],
+            }
+        return result
