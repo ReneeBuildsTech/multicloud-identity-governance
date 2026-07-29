@@ -1,0 +1,27 @@
+{
+  "admin-user": {
+    "okta_username": "admin@example.com",
+    "aws_iam_user": "DENYLIST_ENTRY_27",
+    "gcp_identity": null
+  },
+  "guest-eve": {
+    "okta_username": "guest+eve@example.com",
+    "aws_iam_user": null,
+    "gcp_identity": null
+  },
+  "guest-frank": {
+    "okta_username": "guest+frank@example.com",
+    "aws_iam_user": null,
+    "gcp_identity": null
+  },
+  "orphan-drift-user": {
+    "okta_username": null,
+    "aws_iam_user": "orphan-drift-user",
+    "gcp_identity": null
+  },
+  "orphan-svc": {
+    "okta_username": null,
+    "aws_iam_user": null,
+    "gcp_identity": "orphan-svc@DENYLIST_ENTRY_28.iam.gserviceaccount.com"
+  }
+}
