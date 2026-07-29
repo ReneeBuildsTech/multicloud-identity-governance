@@ -133,8 +133,10 @@ aws secretsmanager create-secret \
   ARNs (Okta + GCP WIF) → `P4_secrets_stored.png`
 
 ### 4.3 — [NEXT] Deliberate drift subjects
-- GCP: create `orphan-svc@DENYLIST_ENTRY_28.iam.gserviceaccount.com` with a
+- GCP: create `orphan-svc@DENYLIST_ENTRY_28.iam.gserviceaccount.com` with a NOTE: key creation blocked by org policy (iam.disableServiceAccountKeyCreation); finding simulated via fixture data in Phase 4.7 instead — see BUILD_LOG.md
   `USER_MANAGED` key (intentional `GCP_SA_KEY_SPRAWL` finding)
+NOTE: key creation blocked by org policy (iam.disableServiceAccountKeyCreation);
+finding simulated via fixture data in Phase 4.7 instead — see BUILD_LOG.md
 - AWS: one IAM user with no MFA and a 90-day-old inactive access key
 - Document both in `docs/adr/` or a `DRIFT_SUBJECTS.md` — needed later for
   the asciinema demo and blog post narrative

@@ -151,3 +151,17 @@ Screenshots captured to Windows host (C:\Users\RSysAdmin\Desktop\Studies\
 Multicloud Identity Governance\MIG Screenshots) during build, reviewed for
 sensitive info at project end, then transferred into docs/screenshots/ in
 the repo. SCREENSHOT_LOG.md tracks capture status only, not repo presence.
+
+## GCP Org Policy Constraint — Service Account Key Creation Blocked
+`orphan-svc` service account created successfully, but user-managed key
+creation blocked by org-level constraint `iam.disableServiceAccountKeyCreation`
+(enforced=true), inherited from the personal Gmail/Cloud Identity account tier.
+No override permission available at this account level.
+
+Decision: simulate the GCP_SA_KEY_SPRAWL finding via synthetic fixture data
+in Phase 4.7's test suite rather than fight a security control that's
+correctly doing its job. reconcile.py's diff logic reads from Cloud Asset
+Inventory records, not live key-creation events, so a fixture representing
+a USER_MANAGED key on orphan-svc exercises the same detection path a real
+key would. Arguably more realistic than the original plan — real orgs
+routinely have accounts you don't control the policy on.
