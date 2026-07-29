@@ -145,3 +145,9 @@ backlog:
       (`SCREENSHOT_LOG.md`, this build log) to `docs/`
 - [ ] Begin Phase 4.1 — Okta org setup
 - API token rotated same-day to capture missed confirmation screenshot; no functional impact, old token revoked
+
+## Screenshot Workflow
+Screenshots captured to Windows host (C:\Users\RSysAdmin\Desktop\Studies\
+Multicloud Identity Governance\MIG Screenshots) during build, reviewed for
+sensitive info at project end, then transferred into docs/screenshots/ in
+the repo. SCREENSHOT_LOG.md tracks capture status only, not repo presence.
