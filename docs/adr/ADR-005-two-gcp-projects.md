@@ -35,6 +35,7 @@ separated into two projects (cleaner IAM boundary).
 - WIF configuration must be scoped per-project
 - Cost: both projects use free-tier resources; no material cost difference
 
+
 ## Revision Note (2026-07-29)
 `sc300-gcp-lab` deleted and replaced with `DENYLIST_ENTRY_28` prior to Phase 4 build.
 All Phase 4+ references to the lab project use the new project ID. Original
