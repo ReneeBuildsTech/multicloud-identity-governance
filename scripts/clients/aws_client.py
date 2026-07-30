@@ -74,3 +74,13 @@ class AWSClient:
                 "access_key_1_last_rotated": row["access_key_1_last_rotated"],
             }
         return result
+
+    def get_access_key_ids(self, username: str) -> list[str]:
+        """Returns all access key IDs for a given IAM user."""
+        response = self.iam.list_access_keys(UserName=username)
+        return [k["AccessKeyId"] for k in response["AccessKeyMetadata"]]
+
+    def delete_access_key(self, username: str, access_key_id: str):
+        """Permanently deletes an IAM access key. Irreversible — only call
+        this for keys already confirmed inactive."""
+        self.iam.delete_access_key(UserName=username, AccessKeyId=access_key_id)
