@@ -23,8 +23,8 @@ Phase 7.
 - [x] P4_gcp_wif_provider_created.png
 - [x] P4_secrets_stored.png
 - [x] P4_drift_subjects_planted.png
-- [ ] P4_reconciliation_diff_output.png
-- [ ] P4_sqlite_row_inserted.png
+- [x] P4_reconciliation_diff_output.png
+- [x] P4_sqlite_row_inserted.png
 - [ ] P4_orphaned_account_found.png
 - [ ] P4_remediation_executed.png
 - [ ] P4_s3_upload_confirmed.png
