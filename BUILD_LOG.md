@@ -319,3 +319,14 @@ reverted to 12 after testing. This is the meta-monitoring layer that
 catches failures the main reconciliation pipeline can't detect about
 itself (auth expiry, timer misconfiguration, crashed process, host
 offline).
+
+## Phase 4.6 Fully Closed — Glue/Athena Registration Complete
+Created mcig_findings_db Glue database (pre-existed from Phase 0, verified
+schema matched exactly) and mcig-athena-results-123456789012 results
+bucket. Ran MSCK REPAIR TABLE to register existing S3 partitions, then a
+real GROUP BY query against mcig_findings_db.findings returned accurate
+aggregate counts across all test runs today (MISSING_MFA: 5,
+INACTIVE_CREDENTIAL: 2, ORPHANED_ACCOUNT: 10). Confirms the full data
+lake pipeline — S3 ingestion, partition structure, Glue schema, Athena
+querying — works correctly end-to-end. Phase 4.6 (S3 upload, SNS alerts,
+Glue/Athena registration) is now fully complete.
