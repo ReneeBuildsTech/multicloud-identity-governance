@@ -330,3 +330,39 @@ INACTIVE_CREDENTIAL: 2, ORPHANED_ACCOUNT: 10). Confirms the full data
 lake pipeline — S3 ingestion, partition structure, Glue schema, Athena
 querying — works correctly end-to-end. Phase 4.6 (S3 upload, SNS alerts,
 Glue/Athena registration) is now fully complete.
+
+## Drift Subject Refreshed for Phase 4.11 Recording
+orphan-drift-user's original access key was already remediated (deleted)
+during Phase 4.5 testing. Created a fresh access key and immediately
+deactivated it (DENYLIST_ENTRY_26) to restore a genuine
+INACTIVE_CREDENTIAL finding for the master asciinema recording, so the
+demo shows real detection and remediation rather than a replay of
+already-resolved findings.
+
+## Phase 4.6 Fully Closed — Glue/Athena Registration Complete
+Created mcig_findings_db Glue database (pre-existed from Phase 0, verified
+schema matched exactly) and mcig-athena-results-123456789012 results
+bucket. Ran MSCK REPAIR TABLE to register existing S3 partitions, then a
+real GROUP BY query against mcig_findings_db.findings returned accurate
+aggregate counts across all test runs today (MISSING_MFA: 5,
+INACTIVE_CREDENTIAL: 2, ORPHANED_ACCOUNT: 10). Confirms the full data
+lake pipeline — S3 ingestion, partition structure, Glue schema,
+
+[C
+quit
+
+
+
+
+
+
+## Phase 4.11 — Master Recording Complete
+Recorded the end-to-end demo (mcig_automated_drift_detection_and_remediation.cast):
+live detection (4 findings) -> remediation (orphan-drift-user's fresh
+INACTIVE_CREDENTIAL auto-remediated, 3 alert-only findings fired via SNS)
+-> proof of deletion (list-access-keys empty) -> Athena query showing
+historical aggregate counts across all test runs. gitleaks correctly
+flagged the access key ID on first scan pass (pattern-based detection,
+not context-aware of already-deleted status) -- redacted manually,
+re-scanned clean, finalized. Recording will be embedded on personal site
+via asciinema-player, not committed to the repo or hosted on asciinema.org.
