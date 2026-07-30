@@ -228,3 +228,13 @@ tripped (1 candidate vs threshold of 5). Ledger correctly reflects
 remediated=1 only on the auto-remediated finding. Confirms the Option 3
 hybrid remediation design (auto for low-risk/reversible, alert for
 anything requiring human judgment) works correctly end-to-end.
+
+## S3 Data Lake Ingestion Validated
+Created mcig-data-lake-123456789012 bucket (public access blocked, AES256
+default encryption). s3_ingest.py successfully pushes ledger findings as
+JSON Lines to a date-partitioned S3 key structure
+(findings/year=Y/month=M/day=D/run_{timestamp}.jsonl), ready for Athena
+querying in Phase 6. Confirmed DENYLIST_ENTRY_27 has sufficient S3 access via the
+infra-administrators group — worth noting as a least-privilege gap for
+the SCALING.md writeup, since this is broader access than a scoped
+reconciliation identity would need in a production environment.
