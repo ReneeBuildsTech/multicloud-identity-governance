@@ -309,3 +309,13 @@ ledger + S3 ingestion both succeed, clean exit code 0. Timestamped log
 files in logs/ serve as the evidence trail (journalctl --user unavailable
 on this RHEL install — not configured for persistent user journaling, not
 a blocker since the script's own logging is comprehensive).
+
+## Phase 4.9 — Heartbeat Monitor Validated
+heartbeat.py checks time since the last successful ledger write against
+HEARTBEAT_MAX_HOURS (12). Tested both paths: healthy (0.3 hours since last
+run, exit 0, no alert) and stalled (threshold temporarily lowered to 0.1
+hours, correctly fired RECONCILIATION_STALLED via SNS, exit 1). Threshold
+reverted to 12 after testing. This is the meta-monitoring layer that
+catches failures the main reconciliation pipeline can't detect about
+itself (auth expiry, timer misconfiguration, crashed process, host
+offline).

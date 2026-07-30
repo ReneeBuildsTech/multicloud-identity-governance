@@ -18,6 +18,8 @@ class Config:
         self.sns_topic_arn = os.environ["SNS_TOPIC_ARN"]
         self.circuit_breaker_threshold = os.environ["CIRCUIT_BREAKER_THRESHOLD"]
         self.circuit_breaker_sns_topic_arn = os.environ["CIRCUIT_BREAKER_SNS_TOPIC_ARN"]
+        self.heartbeat_max_hours = os.environ["HEARTBEAT_MAX_HOURS"]
+        self.heartbeat_sns_topic_arn = os.environ["HEARTBEAT_SNS_TOPIC_ARN"]
         self.glue_database = os.environ["GLUE_DATABASE"]
         self.athena_results_bucket = os.environ["ATHENA_RESULTS_BUCKET"]
         self.gcp_lab_project_id = os.environ["GCP_LAB_PROJECT_ID"]
