@@ -16,3 +16,4 @@ Thumbs.db
 .terraform/
 *.cast
 terraform/wif/wif_config.json
+db/*.db
