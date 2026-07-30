@@ -30,7 +30,7 @@ Phase 7.
 - [x] P4_s3_upload_confirmed.png
 - [x] P4_sns_alert_sent.png
 - [ ] P4_athena_query_results.png
-- [ ] P4_pytest_local_pass.png
+- [x] P4_pytest_local_pass.png
 - [ ] P4_ci_workflow_green.png
 - [ ] P4_heartbeat_alert_triggered.png
 - [ ] P4_systemd_timer_active.png
