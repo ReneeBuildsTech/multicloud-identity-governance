@@ -33,7 +33,7 @@ Phase 7.
 - [x] P4_pytest_local_pass.png
 - [x] P4_ci_workflow_green.png
 - [ ] P4_heartbeat_alert_triggered.png
-- [ ] P4_systemd_timer_active.png
+- [x] P4_systemd_timer_active.png
 - [ ] P4_asciinema_recording_url.png
 
 ## Phase 5 — GCP Hosting, Terraform, Cloudflare — [NOT STARTED]
