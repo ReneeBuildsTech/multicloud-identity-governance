@@ -265,3 +265,19 @@ have caught that bug before it ever reached a live run. Also validates
 the GCP_SA_KEY_SPRAWL fixture-based simulation approach from the Phase
 4.3 pivot, and confirms ADR-007's circuit breaker correctly blocks ALL
 auto-remediation (not just the excess) once the threshold is exceeded.
+
+## Phase 4.8 — CI Pipeline Green
+GitHub Actions workflow (.github/workflows/tests.yml) runs the full pytest
+suite on every push/PR to main. Two real bugs found and fixed along the
+way, both worth noting:
+1. scripts/identity_map.py and scripts/clients/okta_client.py had never
+   actually been committed to git, despite working locally the whole
+   time — only discovered because CI runs against a truly clean checkout.
+   This is exactly the kind of gap CI is meant to catch.
+2. config.py eagerly instantiates Config() at import time, reading every
+   env var immediately — this broke test isolation, since even unit tests
+   that never touch AWS/GCP/Okta directly still failed on import in a
+   credential-free CI environment. Fixed by providing dummy (non-secret)
+   env vars in the workflow itself, since the test suite never calls
+   config.get_okta_token() or config.get_gcp_wif_config() for real.
+CI run green after both fixes: 23/23 tests passing.
