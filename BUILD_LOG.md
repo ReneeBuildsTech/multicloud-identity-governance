@@ -238,3 +238,18 @@ querying in Phase 6. Confirmed DENYLIST_ENTRY_27 has sufficient S3 access via th
 infra-administrators group — worth noting as a least-privilege gap for
 the SCALING.md writeup, since this is broader access than a scoped
 reconciliation identity would need in a production environment.
+
+## Bug: Stale Credential Report Caused Phantom INACTIVE_CREDENTIAL Finding
+After orphan-drift-user's access key was deleted via remediation,
+subsequent reconciliation runs still reported an INACTIVE_CREDENTIAL
+finding for it. Root cause: same 4-hour credential report caching issue
+previously found with MFA — access_key_1_active and
+access_key_1_last_rotated reflected the deleted key's last known state,
+not its actual absence. Fixed by cross-checking live via
+list_access_keys() in aws_client.py; diff.py now requires has_any_key=True
+before evaluating access_key_1_active. Confirmed fix with two consecutive
+reconciliation runs, both correctly returning 3 findings (down from 4).
+Second instance of the same class of bug (first was MISSING_MFA) —
+general lesson: AWS's credential report should be treated as a
+slow-refreshing historical source, not a live-state source, for any
+field a remediation action might change.

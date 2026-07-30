@@ -16,6 +16,7 @@ from scripts.clients.aws_client import AWSClient
 from scripts.clients.gcp_client import GCPClient
 from scripts.diff import run_diff
 from scripts.ledger import Ledger
+from scripts.s3_ingest import S3Ingest
 
 logging.basicConfig(
     level=logging.INFO,
@@ -84,6 +85,10 @@ def run_reconciliation() -> dict:
     ledger = Ledger(db_path=config.db_path)
     run_timestamp = ledger.write_findings(findings)
     log.info(f"Findings written to ledger, run_timestamp={run_timestamp}")
+
+    s3_ingest = S3Ingest()
+    s3_key = s3_ingest.ingest_run(run_timestamp)
+    log.info(f"Findings ingested to S3: {s3_key}")
 
     return {
         "run_timestamp": run_timestamp,

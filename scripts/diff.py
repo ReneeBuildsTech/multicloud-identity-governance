@@ -68,7 +68,7 @@ def run_diff(
                 "detail": {"aws_iam_user": aws_username},
             })
 
-        if not info.get("access_key_1_active", True):
+        if info.get("has_any_key") and not info.get("access_key_1_active", True):
             # access_key_1_active=False but the key still exists (not
             # deleted) — that's the INACTIVE_CREDENTIAL condition
             findings.append({

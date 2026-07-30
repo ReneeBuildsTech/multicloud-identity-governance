@@ -31,7 +31,6 @@ class AWSClient:
         Generates (if needed) and fetches the IAM credential report,
         returning it as a list of dicts — one per user row.
         """
-        # Kick off report generation; poll until ready
         for _ in range(10):
             status = self.iam.generate_credential_report()
             if status["State"] == "COMPLETE":
@@ -43,38 +42,6 @@ class AWSClient:
         reader = csv.DictReader(io.StringIO(raw_csv))
         return list(reader)
 
-    def get_findings_data(self) -> dict:
-        """
-        Returns normalized data diff.py needs:
-        {
-          "username": {
-            "mfa_active": bool,
-            "access_key_1_active": bool,
-            "access_key_1_last_rotated": str,
-          },
-          ...
-        }
-        MFA status is checked live via list_mfa_devices() rather than the
-        credential report's mfa_active column, since that report only
-        refreshes once every 4 hours and can return stale MFA status.
-        Access key status still comes from the credential report, since
-        key activity data isn't available via a faster-refreshing API.
-        Skips the <root_account> pseudo-user — not a real IAM identity
-        and not something this project remediates.
-        """
-        report = self.get_credential_report()
-        result = {}
-        for row in report:
-            username = row["user"]
-            if username == "<root_account>":
-                continue
-            result[username] = {
-                "mfa_active": self.has_mfa(username),  # live check, not cached report
-                "access_key_1_active": row["access_key_1_active"] == "true",
-                "access_key_1_last_rotated": row["access_key_1_last_rotated"],
-            }
-        return result
-
     def get_access_key_ids(self, username: str) -> list[str]:
         """Returns all access key IDs for a given IAM user."""
         response = self.iam.list_access_keys(UserName=username)
@@ -84,3 +51,44 @@ class AWSClient:
         """Permanently deletes an IAM access key. Irreversible — only call
         this for keys already confirmed inactive."""
         self.iam.delete_access_key(UserName=username, AccessKeyId=access_key_id)
+
+    def get_findings_data(self) -> dict:
+        """
+        Returns normalized data diff.py needs:
+        {
+          "username": {
+            "mfa_active": bool,
+            "access_key_1_active": bool,
+            "has_any_key": bool,
+            "access_key_1_last_rotated": str,
+          },
+          ...
+        }
+        MFA status and key existence are both checked live (list_mfa_devices,
+        list_access_keys) rather than trusting the credential report alone —
+        that report only refreshes once every 4 hours and can report stale
+        data after a key has been deleted or MFA has been enrolled.
+        access_key_1_last_rotated is still sourced from the credential
+        report, since rotation history isn't available via a faster API.
+        Skips the <root_account> pseudo-user — not a real IAM identity
+        and not something this project remediates.
+        """
+        report = self.get_credential_report()
+        result = {}
+        for row in report:
+            username = row["user"]
+            if username == "<root_account>":
+                continue
+
+            live_key_ids = self.get_access_key_ids(username)
+            has_active_key = False
+            if live_key_ids:
+                has_active_key = row["access_key_1_active"] == "true"
+
+            result[username] = {
+                "mfa_active": self.has_mfa(username),
+                "access_key_1_active": has_active_key,
+                "has_any_key": bool(live_key_ids),
+                "access_key_1_last_rotated": row["access_key_1_last_rotated"],
+            }
+        return result
