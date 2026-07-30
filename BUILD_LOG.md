@@ -218,3 +218,13 @@ deleted), 3 alerted via SNS (MISSING_MFA, ORPHANED_ACCOUNT x2), circuit
 breaker correctly not tripped (1 candidate vs threshold of 5). Confirms
 the Option 3 hybrid remediation design (auto for low-risk/reversible,
 alert for anything requiring human judgment) works correctly end-to-end.
+
+## First Successful End-to-End Remediation Run
+remediate.py validated against real findings: 1 auto-remediated
+(INACTIVE_CREDENTIAL — orphan-drift-user's inactive key permanently
+deleted, confirmed via list-access-keys returning empty), 3 alerted via
+SNS (MISSING_MFA, ORPHANED_ACCOUNT x2), circuit breaker correctly not
+tripped (1 candidate vs threshold of 5). Ledger correctly reflects
+remediated=1 only on the auto-remediated finding. Confirms the Option 3
+hybrid remediation design (auto for low-risk/reversible, alert for
+anything requiring human judgment) works correctly end-to-end.
