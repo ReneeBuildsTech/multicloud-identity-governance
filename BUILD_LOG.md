@@ -200,3 +200,13 @@ get_service_accounts_with_keys() now correctly returns {} — orphan-svc has
 no real key (org policy block, see earlier ADR/BUILD_LOG entry), and no
 other service account in the project has a user-managed key either.
 Confirms the fixture-based GCP_SA_KEY_SPRAWL simulation approach is sound.
+
+## First Successful End-to-End Diff Run
+diff.py validated against real Okta + AWS + GCP data (no fixtures).
+Produced exactly the 4 expected findings with zero false positives:
+- ORPHANED_ACCOUNT (orphan-drift-user, orphan-svc)
+- MISSING_MFA (orphan-drift-user only — DENYLIST_ENTRY_27 correctly excluded post-remediation)
+- INACTIVE_CREDENTIAL (orphan-drift-user)
+No GCP_SA_KEY_SPRAWL, consistent with the org-policy-blocked key creation.
+This is the first point where the reconciliation engine's core detection
+logic is proven correct end-to-end, not just per-client.
