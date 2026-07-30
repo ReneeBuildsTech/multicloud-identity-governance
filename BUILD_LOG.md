@@ -210,3 +210,11 @@ Produced exactly the 4 expected findings with zero false positives:
 No GCP_SA_KEY_SPRAWL, consistent with the org-policy-blocked key creation.
 This is the first point where the reconciliation engine's core detection
 logic is proven correct end-to-end, not just per-client.
+
+## First Successful End-to-End Remediation Run
+remediate.py validated against real findings: 1 auto-remediated
+(INACTIVE_CREDENTIAL — orphan-drift-user's inactive key permanently
+deleted), 3 alerted via SNS (MISSING_MFA, ORPHANED_ACCOUNT x2), circuit
+breaker correctly not tripped (1 candidate vs threshold of 5). Confirms
+the Option 3 hybrid remediation design (auto for low-risk/reversible,
+alert for anything requiring human judgment) works correctly end-to-end.
