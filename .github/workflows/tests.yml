@@ -24,5 +24,20 @@ jobs:
           pip install pytest python-dotenv boto3 requests google-cloud-asset google-auth
 
       - name: Run test suite
+        env:
+          AWS_REGION: us-east-1
+          S3_DATA_LAKE_BUCKET: dummy-bucket
+          SNS_TOPIC_ARN: arn:aws:sns:us-east-1:000000000000:dummy-topic
+          GLUE_DATABASE: dummy-db
+          ATHENA_RESULTS_BUCKET: dummy-athena-bucket
+          GCP_LAB_PROJECT_ID: dummy-project
+          GCP_HOSTING_PROJECT_ID: dummy-hosting-project
+          PROJECT_DIR: /home/runner/work/multicloud-identity-governance/multicloud-identity-governance
+          LOG_DIR: /tmp/logs
+          DB_PATH: /tmp/mcig_ledger.db
+          OKTA_SECRET_ARN: arn:aws:secretsmanager:us-east-1:000000000000:secret:dummy-okta
+          GCP_SECRET_ARN: arn:aws:secretsmanager:us-east-1:000000000000:secret:dummy-gcp
+          CIRCUIT_BREAKER_THRESHOLD: "5"
+          CIRCUIT_BREAKER_SNS_TOPIC_ARN: arn:aws:sns:us-east-1:000000000000:dummy-breaker-topic
         run: |
           python3 -m pytest tests/ -v
