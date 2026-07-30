@@ -26,9 +26,9 @@ Phase 7.
 - [x] P4_reconciliation_diff_output.png
 - [x] P4_sqlite_row_inserted.png
 - [ ] P4_orphaned_account_found.png
-- [ ] P4_remediation_executed.png
+- [x] P4_remediation_executed.png
 - [ ] P4_s3_upload_confirmed.png
-- [ ] P4_sns_alert_sent.png
+- [x] P4_sns_alert_sent.png
 - [ ] P4_athena_query_results.png
 - [ ] P4_pytest_local_pass.png
 - [ ] P4_ci_workflow_green.png
