@@ -1,0 +1,17 @@
+{
+  "user-a": {
+    "okta_username": "usera@example.com",
+    "aws_iam_user": "usera",
+    "gcp_identity": null
+  },
+  "orphan-user": {
+    "okta_username": null,
+    "aws_iam_user": "orphanuser",
+    "gcp_identity": null
+  },
+  "orphan-sa": {
+    "okta_username": null,
+    "aws_iam_user": null,
+    "gcp_identity": "orphan-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com"
+  }
+}

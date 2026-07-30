@@ -253,3 +253,15 @@ Second instance of the same class of bug (first was MISSING_MFA) —
 general lesson: AWS's credential report should be treated as a
 slow-refreshing historical source, not a live-state source, for any
 field a remediation action might change.
+
+## Phase 4.7 — Test Suite Complete: 23/23 Passing
+Built five test files (test_diff_logic, test_identity_mapping,
+test_idempotency, test_failure_injection, test_circuit_breaker) plus two
+fixtures (identity_map_fixture.json, gcp_asset_inventory_fixture.json).
+All 23 tests passed on first run. Notably includes a regression test
+(test_inactive_credential_requires_key_to_exist) directly encoding the
+stale-credential-report bug found and fixed earlier — this test would
+have caught that bug before it ever reached a live run. Also validates
+the GCP_SA_KEY_SPRAWL fixture-based simulation approach from the Phase
+4.3 pivot, and confirms ADR-007's circuit breaker correctly blocks ALL
+auto-remediation (not just the excess) once the threshold is exceeded.
