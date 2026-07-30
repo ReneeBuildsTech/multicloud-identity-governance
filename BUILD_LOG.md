@@ -281,3 +281,17 @@ way, both worth noting:
    env vars in the workflow itself, since the test suite never calls
    config.get_okta_token() or config.get_gcp_wif_config() for real.
 CI run green after both fixes: 23/23 tests passing.
+
+## Phase 4.10 — Systemd Timer Scheduling Complete
+Created run_reconciliation.sh (pre-flight clock sync + network reachability
+checks, AWS credential export for GCP WIF auth chain, then invokes
+reconcile.py) plus mcig-reconcile.service and mcig-reconcile.timer
+(user-level systemd, 6-hour cadence, Persistent=true for missed-run
+catch-up). Enabled loginctl linger so the timer runs even when logged out.
+Manually triggered the service to validate the full unattended path before
+waiting for the real 6am run — confirmed working end-to-end: pre-flight
+checks pass, reconciliation completes, 3 findings correctly detected,
+ledger + S3 ingestion both succeed, clean exit code 0. Timestamped log
+files in logs/ serve as the evidence trail (journalctl --user unavailable
+on this RHEL install — not configured for persistent user journaling, not
+a blocker since the script's own logging is comprehensive).
