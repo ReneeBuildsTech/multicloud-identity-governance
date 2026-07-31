@@ -48,4 +48,15 @@ python3 -m scripts.reconcile 2>&1 | tee -a "$LOG_FILE"
 
 EXIT_CODE=${PIPESTATUS[0]}
 echo "reconcile.py exited with code: $EXIT_CODE" | tee -a "$LOG_FILE"
+
+if [ "$EXIT_CODE" -eq 0 ]; then
+    echo "Reconciliation succeeded — regenerating public status page..." | tee -a "$LOG_FILE"
+    if ! "${PROJECT_DIR}/venv/bin/python3" "${PROJECT_DIR}/scripts/generate_status.py" 2>&1 | tee -a "$LOG_FILE"; then
+        echo "WARNING: status page generation/publish failed — reconciliation itself succeeded" | tee -a "$LOG_FILE"
+    fi
+else
+    echo "Reconciliation failed (exit $EXIT_CODE) — skipping status page update" | tee -a "$LOG_FILE"
+fi
+
+exit $EXIT_CODE
 exit $EXIT_CODE
