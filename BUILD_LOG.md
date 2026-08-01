@@ -214,14 +214,6 @@ logic is proven correct end-to-end, not just per-client.
 ## First Successful End-to-End Remediation Run
 remediate.py validated against real findings: 1 auto-remediated
 (INACTIVE_CREDENTIAL — orphan-drift-user's inactive key permanently
-deleted), 3 alerted via SNS (MISSING_MFA, ORPHANED_ACCOUNT x2), circuit
-breaker correctly not tripped (1 candidate vs threshold of 5). Confirms
-the Option 3 hybrid remediation design (auto for low-risk/reversible,
-alert for anything requiring human judgment) works correctly end-to-end.
-
-## First Successful End-to-End Remediation Run
-remediate.py validated against real findings: 1 auto-remediated
-(INACTIVE_CREDENTIAL — orphan-drift-user's inactive key permanently
 deleted, confirmed via list-access-keys returning empty), 3 alerted via
 SNS (MISSING_MFA, ORPHANED_ACCOUNT x2), circuit breaker correctly not
 tripped (1 candidate vs threshold of 5). Ledger correctly reflects
@@ -296,20 +288,6 @@ files in logs/ serve as the evidence trail (journalctl --user unavailable
 on this RHEL install — not configured for persistent user journaling, not
 a blocker since the script's own logging is comprehensive).
 
-## Phase 4.10 — Systemd Timer Scheduling Complete
-Created run_reconciliation.sh (pre-flight clock sync + network reachability
-checks, AWS credential export for GCP WIF auth chain, then invokes
-reconcile.py) plus mcig-reconcile.service and mcig-reconcile.timer
-(user-level systemd, 6-hour cadence, Persistent=true for missed-run
-catch-up). Enabled loginctl linger so the timer runs even when logged out.
-Manually triggered the service to validate the full unattended path before
-waiting for the real 6am run — confirmed working end-to-end: pre-flight
-checks pass, reconciliation completes, 3 findings correctly detected,
-ledger + S3 ingestion both succeed, clean exit code 0. Timestamped log
-files in logs/ serve as the evidence trail (journalctl --user unavailable
-on this RHEL install — not configured for persistent user journaling, not
-a blocker since the script's own logging is comprehensive).
-
 ## Phase 4.9 — Heartbeat Monitor Validated
 heartbeat.py checks time since the last successful ledger write against
 HEARTBEAT_MAX_HOURS (12). Tested both paths: healthy (0.3 hours since last
@@ -339,20 +317,6 @@ INACTIVE_CREDENTIAL finding for the master asciinema recording, so the
 demo shows real detection and remediation rather than a replay of
 already-resolved findings.
 
-## Phase 4.6 Fully Closed — Glue/Athena Registration Complete
-Created mcig_findings_db Glue database (pre-existed from Phase 0, verified
-schema matched exactly) and mcig-athena-results-123456789012 results
-bucket. Ran MSCK REPAIR TABLE to register existing S3 partitions, then a
-real GROUP BY query against mcig_findings_db.findings returned accurate
-aggregate counts across all test runs today (MISSING_MFA: 5,
-INACTIVE_CREDENTIAL: 2, ORPHANED_ACCOUNT: 10). Confirms the full data
-lake pipeline — S3 ingestion, partition structure, Glue schema,
-
-[C
-quit
-
-
-
 
 
 
@@ -366,3 +330,167 @@ flagged the access key ID on first scan pass (pattern-based detection,
 not context-aware of already-deleted status) -- redacted manually,
 re-scanned clean, finalized. Recording will be embedded on personal site
 via asciinema-player, not committed to the repo or hosted on asciinema.org.
+
+## Phase 5.1 — Terraform GCP + Cloudflare Infra
+Stale `terraform` binary in ~/.local/bin (v1.11.4) was shadowing the
+dnf-installed v1.15.8 earlier in $PATH — removed, resolved. GCP rejected
+the requested project ID `reneebuilds-hosting` (taken/reserved), assigned
+`reneebuilds-hosting-000000` instead; updated `variables.tf` default and
+`terraform.tfvars` to match. No `cloudflare/*` secret existed in Secrets
+Manager under either the old or reconciled naming — created
+`cloudflare/mcig/credentials` fresh. First `put-secret-value` attempt
+silently stored literal placeholder text (`PASTE_TOKEN_HERE`) instead of
+real values due to a copy/paste substitution failure; caught via a
+length-check verification step, fixed using `read -s` to capture values
+into shell variables rather than hand-editing the command string. Initial
+`terraform apply` succeeded for 8/11 resources; two Cloudflare CNAME
+creates failed ("expected DNS record to not already be present") — root
+cause was a **type conflict**, not a duplicate: the apex already had 4
+live A records (GitHub Pages) and Cloudflare won't let a CNAME coexist at
+the same name. Imported the `www` CNAME cleanly (same resource type);
+apex CNAME creation deliberately held, since resolving it means deleting
+the live A records — paused pending real site content in the bucket
+(domain is currently serving production traffic via GitHub Pages).
+Ruleset creation also failed as a genuine provider bug (GitHub issue
+#2343): Cloudflare returns `headers` blocks alphabetically sorted
+regardless of config order, causing a false "inconsistent result after
+apply" — reordered the three header blocks alphabetically in `main.tf`,
+resolved. The ruleset had actually been created successfully on
+Cloudflare's side despite Terraform reporting the error; `terraform
+untaint` corrected state without needing to destroy/recreate.
+
+## Phase 5.3 — GitHub Actions Deploy Workflow
+Discovered the documented deploy target (`site/` folder inside this repo)
+doesn't match reality — actual site content lives in a separate repo,
+`ReneeBuildsTech/reneebuildstech.github.io`. Rebuilt the workflow to live
+in that repo instead of cross-checking out from this one; updated the WIF
+provider's `attribute_condition` to match. `gh` CLI install initially
+failed via PackageKit (`pkcon`) hanging on a missing polkit agent in this
+headless session — bypassed by installing directly via `dnf` against
+GitHub's own repo. First green-adjacent run failed at the auth step:
+GitHub silently renamed the repo to canonical casing
+(`ReneeBuildsTech.github.io`), and the WIF `attribute_condition`'s
+case-sensitive string match rejected the new casing — updated to match.
+Second run passed auth, failed at upload:
+`upload-cloud-storage@v2`'s header parser only recognizes lowercase
+header keys; our workflow had `Cache-Control` (capitalized), silently
+falling through to "invalid custom header" instead of being recognized
+as the built-in `cacheControl` field — fixed to lowercase. Third run
+failed with a disabled-API error: `iamcredentials.googleapis.com` was
+never enabled on `reneebuilds-hosting-000000` (enabling it on the other
+GCP project during Phase 4.2 didn't carry over — API enablement is
+per-project). Fourth run failed with `iam.serviceAccounts.getAccessToken`
+permission denied: `roles/iam.workloadIdentityUser` alone isn't
+sufficient for the token-generation flow this action uses — also needs
+`roles/iam.serviceAccountTokenCreator` on the same SA, added as a
+separate binding. Fifth run: full green, keyless WIF auth validated
+end-to-end, real files landed in `gs://reneebuilds.com/`.
+
+## Phase 5.4 — Partial: State Reconciled, Cutover Paused
+`www` CNAME imported into Terraform state cleanly. S3 remote backend
+confirmed functioning correctly throughout (no state-loss risk from the
+VM). Apex CNAME creation + `www` CNAME proxy/TLS update remain
+un-applied — deliberately held until end-of-project DNS cutover, given
+the domain is live production traffic on GitHub Pages today.
+
+## Phase 5.5 — Infrastructure Page
+Adapted target location from v2's `site/infrastructure.html` (wrong repo)
+to the real site repo root. Caught a factual-accuracy problem before
+publishing: the page's original security-headers claim assumed the
+Cloudflare ruleset was reachable, but DNS-only CNAMEs (required at the
+time for TLS reasons — see below) bypass Cloudflare's proxy entirely,
+meaning the ruleset was live but structurally unreachable. Reworded to
+state this plainly as a known, documented tradeoff rather than an
+inaccurate claim.
+
+## Security-Headers / DNS-Only Proxy Conflict — Root Cause & Resolution
+Investigated why the ruleset (response-header transform, requires
+proxied/orange-cloud traffic) was incompatible with `proxied = false`
+(believed required for GCS TLS validation). Research surfaced the actual
+root cause: GCS custom-domain static website hosting has **no native
+HTTPS support at all** — `c.storage.googleapis.com` only serves HTTP for
+non-Google custom domains, regardless of the headers question. The
+original `proxied = false` design note had the causality backwards.
+Resolution: flip `proxied = true` on both CNAME records and set
+Cloudflare's zone-wide SSL/TLS mode to "Flexible" — Cloudflare terminates
+HTTPS at the edge with its own certificate (fixing the previously-latent
+HTTPS gap), while the Cloudflare→GCS backend hop stays HTTP (GCS has no
+cert to negotiate there regardless). This simultaneously fixes the
+headers-unreachable problem, since proxied traffic is exactly what the
+ruleset needs. Explicit risk-acceptance tradeoff, documented in code
+comments and flagged for full writeup in SECURITY.md/COMPLIANCE.md: the
+backend hop is unencrypted, accepted because this bucket serves only
+public static assets with no sensitive data or auth. Terraform updated,
+**not yet applied** — bundled with the paused DNS cutover.
+
+## WIF Binding Drift Discovered (Targeted-Apply Side Effect)
+While planning the cutover-ready changeset, found
+`google_service_account_iam_binding.wif_binding` (the
+`workloadIdentityUser` role) still held the *original* repo principal
+(`multicloud-identity-governance`) in Terraform state, despite the WIF
+provider's `attribute_condition` having been corrected days earlier.
+Root cause: the targeted (`-target=`) applies used to fix the
+provider's condition never included this binding, so it silently
+drifted out of sync with config. Interesting side note: the deploy
+pipeline worked correctly regardless, suggesting `workloadIdentityUser`
+wasn't actually load-bearing for this specific
+`google-github-actions/auth` flow — but a stale, wrong-repo IAM binding
+is bad hygiene regardless of whether it was being exercised. Queued for
+correction alongside the cutover-ready plan (IAM-only change, safe to
+apply independent of DNS).
+
+## Near-Miss: terraform.tfvars Staged for Commit
+`git add terraform/` (this repo had never gitignored the new
+`gcp-hosting/` subdirectory) staged `terraform.tfvars` containing the
+real Cloudflare API token. Caught by the pre-commit gitleaks hook before
+any commit completed — nothing reached GitHub. Added
+`terraform.tfvars`, `tfplan*`, and `.terraform/` to `.gitignore` under
+`terraform/gcp-hosting/`; also excluded Terraform plan files generally,
+since sensitivity markers on variables only suppress CLI display, not
+what a saved plan file itself contains.
+
+## Phase 6 — Handoff v4 Reconciliation
+Introduced Handoff_Summary_v4.md and Project_Summary_v7.md mid-session as
+the authoritative source of truth, superseding Walkthrough v1/v3 where
+they conflict. Real drift found: v3's Step 6.2 "federated query" assumed
+a 3-table JOIN (findings/remediation_log/pim_events) with Entra/PIM
+references that don't exist in the actual build — confirmed via live
+`SHOW CREATE TABLE` that there's a single Glue table (`findings`) with a
+`remediated` column folded into each row. ADR count also diverged from
+v3's expectation (5 files) — actual repo has 7 (`ADR-006` and `ADR-007`
+exist beyond what v3 anticipated); `ADR-006`'s real title confirms it
+covers the AWS/GCP-first scope decision, consistent with (not
+contradicting) Handoff v4's Entra-deferred framing. All narrative
+documentation (README, COMPLIANCE, SECURITY, CHANGELOG, INCIDENTS,
+RUNBOOK, THREAT_MODEL, CONTRIBUTING, LICENSE,
+`terraform.tfvars.example`, `SCALING.md`) held until a single pass at the
+end of the project.
+
+## Phase 6.5.1 — Public Status Page
+Built as a static page + generated `status.json` (Athena-backed:
+finding-type summary via GROUP BY, last-run timestamp, 10 most recent
+findings) rather than a Flask app, since Phase 5's hosting is static-only
+GCS. Hooked into `run_reconciliation.sh`, gated on successful
+reconciliation. While reading that script to find the hook point, found
+an unrelated, real bug: it never called `exit $EXIT_CODE` — under
+`set -euo pipefail`, the script's own final exit status was always `0`
+regardless of whether `reconcile.py` itself failed, meaning a systemd
+timer would silently report success on failed runs. Fixed alongside the
+hook. `deploy-gcp.yml`'s upload glob didn't include `.json` — added.
+Validated end-to-end against real Athena data; output matches Handoff
+v4's hybrid remediation design exactly (INACTIVE_CREDENTIAL: 1
+auto-remediated / 4 alert-only; ORPHANED_ACCOUNT, MISSING_MFA:
+alert-only).
+
+## Phase 6.5.3 — AI Risk Narrative Extension
+Standalone CLI script (`generate_risk_narrative.py`), deliberately not
+wired into `reconcile.py` or the reconciliation hook — must stay
+optional/toggleable per the constraint in 6.5.3. Looks up a single
+finding from the local SQLite ledger (same schema as the Athena table)
+and sends it to Claude via Bedrock for a short risk narrative. First
+attempt failed: the requested model ID isn't invocable via on-demand
+throughput — newer Claude models on Bedrock require an inference-profile
+ID (`us.` region-prefixed) instead of the raw model ID. Corrected to
+`us.anthropic.claude-sonnet-4-5-20250929-v1:0`; validated end-to-end with
+a real prompt/response round trip against a live `ORPHANED_ACCOUNT`
+finding.
