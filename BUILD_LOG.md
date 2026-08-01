@@ -494,3 +494,28 @@ ID (`us.` region-prefixed) instead of the raw model ID. Corrected to
 `us.anthropic.claude-sonnet-4-5-20250929-v1:0`; validated end-to-end with
 a real prompt/response round trip against a live `ORPHANED_ACCOUNT`
 finding.
+
+## Incident: Live GCP Credentials Leaked to Public Bucket
+While doing a pre-cutover bucket sanity check, found three
+`gha-creds-*.json` files in the publicly readable `reneebuilds.com`
+bucket — the short-lived WIF federated-token credential files
+`google-github-actions/auth@v2` creates in the GitHub Actions workspace
+root each run. Root cause: adding `json` to the deploy workflow's glob
+pattern (to get `status.json` deployed) unintentionally matched these
+credential files too, since `auth@v2` writes them to the same directory
+the upload step syncs from (`path: .`). Three separate pipeline runs,
+three separate leaked credential files. Tokens were short-lived
+(1-hour `access_token_lifetime` per Terraform config) but real and
+scoped (bucket write, SA token creation) — genuine exposure regardless
+of duration. **Notably, gitleaks never had a chance to catch this** —
+its pre-commit hook only scans git commits; this upload path bypasses
+git entirely via direct bucket sync, a real blind spot in the existing
+secret-scanning coverage that's worth carrying into any future
+CI/CD-adjacent secret-scanning decisions. Remediated: deleted all three
+files from the bucket immediately; fixed the workflow glob to an
+explicit allowlist (fixed extensions + literal `status.json`, no
+wildcard `*.json`) so no future credential file can match regardless of
+filename pattern. Side discovery during the fix: the *original* glob
+had no `.js` extension at all, meaning `asciinema-player.min.js` had
+never actually deployed despite being committed weeks earlier — fixed
+in the same change.
