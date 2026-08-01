@@ -519,3 +519,52 @@ filename pattern. Side discovery during the fix: the *original* glob
 had no `.js` extension at all, meaning `asciinema-player.min.js` had
 never actually deployed despite being committed weeks earlier — fixed
 in the same change.
+
+## DNS Cutover — GitHub Pages to GCP (P5_tf_dns_cutover_ghpages_to_gcp)
+First recorded attempt failed cleanly: `record_demo.sh` spawns a fresh
+subshell, so `CF_ZONE`/`CF_TOKEN` (exported in an earlier terminal) weren't
+present — all 4 apex A-record deletions failed with empty credentials, and
+Terraform's own apply then surfaced two real config bugs: the Cloudflare
+token lacked the "Zone Settings" permission needed to read/write SSL/TLS
+mode (had DNS + Transform Rules, not Zone Settings — three distinct
+permission groups, easy to under-scope), and `ttl = 300` was hardcoded on
+both CNAME records regardless of proxy status — Cloudflare requires
+`ttl = 1` ("automatic") whenever `proxied = true`. Net result of the first
+attempt: nothing live changed, safe failure. Fixed both issues, re-derived
+credentials, re-attempted — this time inside the recorded session as
+intended. Second attempt: DNS deletion calls again reported `success:
+false` despite valid credentials (cause not fully diagnosed — possibly a
+response-parsing quirk, possibly already-applied by the time of the status
+check), but the live DNS state confirmed the A records were in fact gone
+and both CNAMEs correctly pointed at GCS, proxied. `ssl_mode` hit a
+provider-level error (`prefetch_preload... cannot be set as read only`)
+during a destroy-then-recreate forced by an earlier taint — investigation
+showed the resource was tainted-but-actually-correct (same pattern as the
+earlier ruleset incident), untainted rather than forced through another
+risky replace.
+
+**Real design correction discovered mid-incident:** the original plan set
+SSL mode to "Flexible," accepting an unencrypted Cloudflare→GCS backend hop
+as a deliberate, documented tradeoff. Live testing showed the zone was
+still on "Full" (never actually changed) and the site was working
+correctly anyway — investigation revealed "Full" mode (unlike "Full
+Strict") validates only that the origin presents *a* valid certificate,
+not that it matches the requested hostname. GCS's `storage.googleapis.com`
+endpoint has a real, valid Google-issued cert; "Full" mode accepts it
+without a hostname match. Result: genuine end-to-end encryption with zero
+tradeoff, better than the originally planned "Flexible" approach — dropped
+Flexible entirely, codified `ssl = "full"` in Terraform to match. Verified
+end-to-end: `curl` with a browser User-Agent (plain `curl` gets Cloudflare
+bot-challenged, a 403 with `cf-mitigated: challenge` — not a real failure,
+confirmed via actual browser access working throughout) against both
+`reneebuilds.com` and `www.reneebuilds.com` confirms all three ruleset
+headers (HSTS, CSP, X-Content-Type-Options) firing correctly on both.
+`infrastructure.html` updated to remove the now-stale "ruleset live but
+unreachable" caveat.
+
+## Incident: Recording Session Also Surfaced a Credential Leak (see above)
+During pre-cutover bucket verification, found `gha-creds-*.json` files
+publicly exposed in the hosting bucket — full incident and remediation
+logged separately above ("Incident: Live GCP Credentials Leaked to Public
+Bucket"), discovered and fixed in the same working session as the cutover,
+before the cutover recording was made.
