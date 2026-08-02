@@ -568,3 +568,54 @@ publicly exposed in the hosting bucket — full incident and remediation
 logged separately above ("Incident: Live GCP Credentials Leaked to Public
 Bucket"), discovered and fixed in the same working session as the cutover,
 before the cutover recording was made.
+
+## CSP/Beacon Investigation, Cache-Control Root Cause Fix, Docs Pass Begins
+Post-cutover DevTools check surfaced four apparent CSP violations
+(Google Fonts blocked, Cloudflare Web Analytics beacon blocked, an
+inline bot-challenge script blocked, integrity-hash mismatch on the
+beacon). Fixed the ruleset's CSP to add `style-src`/`font-src` for
+Google Fonts and `script-src` for the beacon domain per Cloudflare's
+official Web Analytics docs — resolved the fonts issue, but the beacon
+and inline-script errors persisted even after a full Cloudflare cache
+purge (needed its own new token permission — "Cache Purge" — same
+under-scoped-token pattern as the earlier SSL/TLS permission gap).
+
+Root-caused the two remaining errors properly rather than guessing
+further: the "computed hash" the browser reported for the beacon
+script matched the well-known SHA-512 hash of an *empty string* —
+meaning the browser was receiving zero bytes, not a different file.
+Direct `curl` fetch from the server confirmed the real file and CORS
+headers were both correct. Testing in a regular (non-private) window
+with Firefox's own error text confirmed the actual cause: **Enhanced
+Tracking Protection** silently blocking a known analytics domain — not
+a misconfiguration at all, and consistent with Cloudflare's own
+documented FAQ ("blocked by ad-blockers... Cloudflare is aware"). The
+separate inline bot-challenge script (tied to zone Security Level, not
+Web Analytics) embeds a fresh per-request token every load, so it can
+never be allowlisted with a static CSP hash — inherent to using a
+static Transform Rule (no per-request nonce generation without a
+Worker). Both documented on `infrastructure.html` as expected,
+non-bug interactions rather than left unexplained.
+
+Added a placeholder favicon.ico (was 404ing, unrelated minor gap).
+
+**Real root-cause fix, not a workaround:** traced the recurring
+stale-header/stale-content confusion across this session (index.html
+showing an old CSP after a ruleset update, the SRI-mismatch
+investigation) back to the deploy pipeline applying a uniform
+`cache-control: public, max-age=3600` to every uploaded file,
+including HTML. Split the deploy workflow into two upload steps — HTML
+and `status.json` now get `no-cache, must-revalidate`; static assets
+(CSS/JS/images) keep the 1-hour cache. Verified via direct header
+checks post-deploy.
+
+**Closing documentation pass begins.** Found additional real drift
+while gathering accurate source for the README: `.env.example`
+referenced `BEDROCK_MODEL_ID` (wrong env var name — the actual script
+reads `MCIG_BEDROCK_MODEL_ID`) with a stale model ID that would fail
+the same inference-profile error hit earlier; `CLOUDFLARE_TUNNEL_NAME`/
+`WEBHOOK_SUBDOMAIN` referenced a PIM webhook design that was never
+built (deferred with Entra ID per ADR-006); and the status-page section
+described a standalone Flask service on its own subdomain, not the
+static `status.html`/`status.json` design actually shipped in 6.5.1.
+All three corrected to match reality before README drafting began.
