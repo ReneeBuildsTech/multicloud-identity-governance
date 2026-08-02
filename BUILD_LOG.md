@@ -619,3 +619,17 @@ built (deferred with Entra ID per ADR-006); and the status-page section
 described a standalone Flask service on its own subdomain, not the
 static `status.html`/`status.json` design actually shipped in 6.5.1.
 All three corrected to match reality before README drafting began.
+
+## Incident Addendum: Versioned Object Generations Also Needed Deletion
+The original credential-leak remediation deleted the *current* version of
+each `gha-creds-*.json` file, but the hosting bucket has object versioning
+enabled (`versioning { enabled = true }` in Terraform) — meaning the prior
+generations were still present and publicly fetchable via their
+generation-specific URLs, discovered during a later review:
+`gs://reneebuilds.com/gha-creds-*.json#<generation>`. Deleted explicitly
+via `gcloud storage rm` with the generation number appended. Confirmed
+clean via `gcloud storage ls -a`. Incident is now fully closed — the
+original writeup's "deleted immediately" was accurate for current objects
+but incomplete given versioning; worth remembering for any future
+public-bucket secret exposure that this class of remediation isn't
+finished until version history is checked too.
