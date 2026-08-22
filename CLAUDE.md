@@ -9,8 +9,9 @@ future, unprioritized add-on, not part of the core project.
 - Terraform: `terraform plan` / `terraform apply` from `terraform/gcp-hosting/`
 - Kubernetes: `kubectl apply -f k8s/` — confirm live state with `kubectl get`
   after every apply, don't assume success from a clean exit code
-- [FILL] Ansible: playbook entry point once ITDR Wave Sub-wave 1 lands
-- [FILL] Test command(s)
+- Ansible: `ansible-playbook -i ansible/inventory/hosts.ini ansible/playbooks/provision_mig_observability.yml -e "grafana_admin_password=..."`
+  — idempotent, confirm with a second run reporting `changed=0`
+- Tests: `source venv/bin/activate && python -m pytest tests/ -q`
 
 ## Verification standard (non-negotiable)
 - Nothing is marked "done," "complete," or "verified" without live,

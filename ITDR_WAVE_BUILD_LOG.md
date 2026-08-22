@@ -1,0 +1,122 @@
+# ITDR Wave — Build Log
+
+Dedicated wave build log per CLAUDE.md's convention (separate from this repo's own `BUILD_LOG.md`). Covers Sub-wave 1 (Foundation) for `multicloud-identity-governance` (MIG). `iam-auditor-ai` (P4) gets its own copy of this same log for its own pass.
+
+Branch: `feature/observability-hardening`.
+
+## Sub-wave 1: Foundation
+
+### Scope actually built
+- `mig` namespace: Prometheus (static Pushgateway scrape target, plain rule-file alerting, no Operator/CRDs), Pushgateway (NodePort bridge for host-side pushes), Grafana (one dashboard, Prometheus-only datasource).
+- `ansible/playbooks/provision_mig_observability.yml` — `kubernetes.core.k8s`
+  module applies every manifest under `k8s/`, including the Grafana dashboard (built from the committed `dashboard.json` via
+  `lookup('file', ...)`, not `kubectl create configmap --from-file`).
+- Per-pod-scoped `NetworkPolicy` for all three workloads (default-deny + explicit allow-lists).
+- `scripts/metrics.py` — real instrumentation wired into `reconcile.py`, `remediate.py`, and `alerting.py`, all best-effort/non-blocking.
+- `k8s/rbac_audit.sh` — live per-workload RBAC sweep.
+
+### Finding: NodePort host→pod source IP was NOT what was assumed
+The plan's working assumption — that `externalTrafficPolicy: Local` on a
+single-node cluster would preserve the real client IP (loopback or the VM's LAN IP) for the Pushgateway's NodePort — was wrong, and was tested live rather than shipped on faith.
+
+Test: `tcpdump -i any -n "port 9091 or port 30091"` while curl-POSTing to both `http://127.0.0.1:30091/...` and `http://DENYLIST_ENTRY_24:30091/...`
+from the same VM the k3s node runs on. Both arrived at the pod's veth as `10.42.0.1.<srcport> > 10.42.0.107.9091` — SNAT'd to `10.42.0.1`, the cni0 bridge gateway address, regardless of which host-side address was used.
+
+Root cause: `externalTrafficPolicy: Local`'s SNAT-skip guarantee is specifically about traffic arriving from a genuinely external network
+interface. Traffic that originates ON the same node as the NodePort it's calling is a "hairpin" case, and kube-proxy still masquerades it to the bridge gateway address regardless of that setting. This is the first pod on this cluster ever pushed to from *outside* the pod network — `pam-sim`'s and `grc-access-ai`'s Pushgateway pushes both originate from in-cluster
+Jobs/pods, reachable via an ordinary `podSelector` rule, so this exact scenario never came up on those builds.
+
+Fix: `k8s/pushgateway/network-policy.yaml`'s ingress rule allows `ipBlock: 10.42.0.1/32` (the real observed source) instead of the originally-planned loopback/LAN-IP `ipBlock`. Verified working after the
+policy was live: a real push through the NodePort succeeded, and Prometheus scraped and served the pushed value on query (`test_metric_value` → `99`) with the policy enforced, not before it.
+
+### Finding: `RemediationEngine` has no production trigger `remediate.py`'s `RemediationEngine` is only ever instantiated by `tests/test_circuit_breaker.py`. `run_reconciliation.sh` only invokes
+`reconcile.py`; nothing in this repo calls `RemediationEngine.remediate()` outside of tests. `BUILD_LOG.md` does describe a real historical
+"First Successful End-to-End Remediation Run," so it has been exercised manually at some point, but there is no current automated/scheduled path that runs it. This is a real, standing gap — not fixed here. Wiring
+remediation into the automated pipeline is a functional change, not an observability one, and is out of scope for this sub-wave.
+
+Direct consequence for this sub-wave: `RemediationEngine.remediate()` also makes real, unguarded external calls regardless of whether its input findings are synthetic — `Ledger(db_path=config.db_path)` writes to the real production ledger, `_remediate_inactive_credential()` calls real AWS
+IAM (`get_access_key_ids`/`delete_access_key`) with no try/except around either call, and `_send_alert()` calls real `sns.publish()` for every alert-only finding. Calling it with plain synthetic findings and real clients would have real side effects (a real SNS notification to real subscribers, or a real AWS IAM key deletion) — confirmed by reading the method, not assumed.
+
+Given that, `remediate()`'s metrics instrumentation
+(`record_remediation_action()` + `push_metrics("mig_remediate")`) was verified only via the same mocking pattern `test_circuit_breaker.py` already uses (`boto3.client`, `AWSClient`, and `Ledger` all mocked) — see `tests/test_metrics.py`'s `mocked_engine` fixture and its four
+`test_remediate_*` cases, all passing. **This is not a live/production verification of `remediate.py`'s metrics push** — only `reconcile.py`'s push was verified against the real deployed Pushgateway (see below). The gap between "instrumented and unit-tested" and "proven against a real
+Pushgateway" for the `mig_remediate` job specifically remains open.
+
+### Verified live: a real `reconcile.py` run, end to end Ran a real reconciliation (`python3 -m scripts.reconcile`, live Okta/AWS/GCP, `PUSHGATEWAY_URL` pointed at the deployed Pushgateway's NodePort):
+
+- Real run: 12 findings (`IDENTITY_MAP_DRIFT`: 5, `MISSING_MFA`: 2,
+  `ORPHANED_ACCOUNT`: 5).
+- `mig_reconciliation_runs_total{status="success",job="mig_reconcile"}` → `1`
+- `mig_findings_total` by type, queried from Prometheus, matched the run's
+  own logged finding counts exactly (5/2/5).
+- `mig_deadletter_alerts_total{job="mig_reconcile"}` → `0`
+- Confirmed the same panel query resolving through **Grafana's own
+  datasource proxy** (`/api/datasources/proxy/uid/prometheus/api/v1/query`),
+  not just Prometheus directly — the dashboard genuinely renders this data,
+  not just "the datasource is reachable."
+
+### Side effect: this run resolved a previously-logged open gap
+`BUILD_LOG.md` (committed earlier this session, before this sub-wave)
+flagged `sns_log_review.tf`'s IAM grant as "genuinely unknown" — no
+`aws_iam_policy`/`aws_iam_role_policy` resource exists in this repo's
+terraform for any SNS topic, so it was unverified whether the reconciliation engine's execution role could actually publish to the new
+`mcig-log-review` topic. This run's `review_run()` flagged 12 recurring findings and fired a real alert to that exact topic. `logs/deadletter_alerts.jsonl`'s
+last modification predates this run (2026-08-04, an old test entry with a fake topic ARN) — no new entry was written, meaning the publish succeeded. That specific gap is now resolved with live evidence, not by inference. (The IAM policy still isn't in this repo's terraform — that part of the original finding stands — but the practical uncertainty "does it actually work" is answered: yes.)
+
+### NetworkPolicy verified both directions, not just the happy path
+Positive: the real push above succeeded through `pushgateway-netpol`;
+Prometheus's scrape of Pushgateway shows `up`; Grafana's dashboard proxy successfully queried Prometheus through `prometheus-netpol`.
+
+Negative: launched a throwaway pod (`netpol-deny-test`, no matching `app` label) in the `mig` namespace and attempted to reach all three
+Services. All three attempts failed identically — curl exit code 7
+("Failed to connect"), confirming default-deny is actually enforced, not just that the intended paths happen to work:
+```
+curl: (7) Failed to connect to prometheus.mig.svc.cluster.local port 9090
+curl: (7) Failed to connect to pushgateway.mig.svc.cluster.local port 9091
+curl: (7) Failed to connect to grafana.mig.svc.cluster.local port 3000
+```
+
+### RBAC audit: clean, and the audit script caught its own bug first
+`k8s/rbac_audit.sh`'s first draft cross-referenced Prometheus's scrape config for `kubernetes_sd_configs` with a plain `grep` on the **source file** — which false-positived, because the file's own explanatory comment names `kubernetes_sd_configs` while describing its absence. Fixed to query the **live ConfigMap's actual data** via `kubectl get configmap ... -o jsonpath` instead of the file on disk — the exact discipline this
+audit exists to enforce (verify live state, don't trust a document that merely describes it), caught against its own first draft.
+
+Final live output, all three workloads:
+- All three pods run as the `default` ServiceAccount with
+  `automountServiceAccountToken: false` explicitly set.
+- Structural check confirmed **no** `kube-api-access-*` volume is mounted
+  on any of the three pods — the token is genuinely absent, not just
+  declared absent in the manifest.
+- `kubectl auth can-i --list --as=system:serviceaccount:mig:default` shows
+  only the baseline self-review grants every authenticated identity gets
+  (`selfsubjectreviews`, `selfsubjectaccessreviews`,
+  `selfsubjectrulesreviews`, read-only discovery endpoints) — nothing   workload-specific, nothing elevated.
+- Live scrape config confirmed to contain zero `kubernetes_sd_configs`
+  occurrences — consistent with why none of these three pods need K8s API  access at all. No KUBE_PING-style finding here: with the token
+  structurally absent, that class of silent dependency isn't just   unobserved, it's impossible.
+
+### Build friction, recorded plainly
+- **`ansible_python_interpreter` pitfall**: the first playbook run failed
+  (`Failed to import the required Python library (kubernetes)`) because
+  Ansible's interpreter auto-discovery picked up whatever venv happened to   be active in the invoking shell (`multicloud-identity-governance/venv`),
+  not the interpreter `kubernetes.core.k8s` actually needs. Fixed by  pinning `ansible_python_interpreter=/usr/bin/python3` explicitly in
+  `ansible/inventory/hosts.ini` rather than relying on ambient shell state — this project's own `session_start.sh` activates that exact venv
+  as its documented normal workflow, so an unpinned interpreter would have silently broken this playbook for any future run from a normal session.
+- The `kubernetes` Python client wasn't installed for `/usr/bin/python3`
+  at all (only `ansible` itself was `~/.local`-installed) — required
+  `python3 -m pip install --user kubernetes` before the module would load.
+- `multicloud-identity-governance/venv` had drifted from
+  `requirements.txt` — `pytest` and `python-dotenv` were missing entirely, and `boto3`/`botocore`/`certifi`/`requests` were newer, unpinned
+  versions. `pip install -r requirements.txt` resynced it. Unrelated to this sub-wave's changes, but discovered while trying to run the test
+  suite.
+- Second Ansible re-run reported a cosmetic warning on the Grafana
+  `NetworkPolicy` task ("No meaningful diff was generated, but the API may not be idempotent (only metadata.generation or metadata.resourceVersion
+  were changed)") — the task still reported `ok`, not `changed`, and the play recap showed `changed=0` overall, so this did not affect the
+  idempotency proof; noted rather than silently dropped.
+
+### Known gaps carried forward (not fixed this sub-wave, on purpose)
+1. `RemediationEngine` has no production trigger (above) — functional gap, not observability, out of scope.
+2. `remediate.py`'s metrics push is verified via mocks only, not against the real deployed Pushgateway — a consequence of (1), not something this sub-wave attempted to work around.
+3. No Alertmanager routing configured — `prometheus/rules-configmap.yaml`'s
+   alerts are loaded and evaluated (visible via Prometheus's own `/alerts` API) but not routed anywhere. Per CLAUDE.md, Alertmanager routing
+   (including cross-project consistency with `iam-auditor-ai`) is Sub-wave 3 scope.
+4. Grafana is reachable via `kubectl port-forward` only (confirmed decision, matches `pam-sim`'s Wave 2 pattern) — no ingress route this sub-wave.
