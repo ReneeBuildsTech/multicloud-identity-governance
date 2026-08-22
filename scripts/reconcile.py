@@ -7,6 +7,7 @@ schedule.
 
 import logging
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from scripts.config import config
@@ -17,6 +18,7 @@ from scripts.clients.gcp_client import GCPClient
 from scripts.diff import run_diff, check_identity_map_drift
 from scripts.ledger import Ledger
 from scripts.s3_ingest import S3Ingest
+from scripts.metrics import record_reconciliation_run, push_metrics
 
 logging.basicConfig(
     level=logging.INFO,
@@ -105,11 +107,24 @@ def run_reconciliation() -> dict:
     }
 
 
+def _record_metrics_safely(status: str, duration_seconds: float, findings: list[dict]) -> None:
+    # Metrics are observability, not part of the reconciliation contract —
+    # a bug here must never turn a successful/failed run into the other.
+    try:
+        record_reconciliation_run(status, duration_seconds, findings)
+        push_metrics("mig_reconcile")
+    except Exception as metrics_err:
+        log.error(f"Metrics recording/push failed (non-fatal): {metrics_err}")
+
+
 if __name__ == "__main__":
+    start = time.monotonic()
     try:
         summary = run_reconciliation()
         log.info(f"Reconciliation complete: {summary['finding_count']} findings")
+        _record_metrics_safely("success", time.monotonic() - start, summary["findings"])
         sys.exit(0)
     except Exception as e:
         log.error(f"Reconciliation failed: {e}")
+        _record_metrics_safely("failure", time.monotonic() - start, [])
         sys.exit(1)
