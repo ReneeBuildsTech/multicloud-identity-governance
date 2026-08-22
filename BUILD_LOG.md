@@ -633,3 +633,25 @@ original writeup's "deleted immediately" was accurate for current objects
 but incomplete given versioning; worth remembering for any future
 public-bucket secret exposure that this class of remediation isn't
 finished until version history is checked too.
+
+## Known Gap: sns_log_review.tf — Unverified IAM Grant, review_run() Untested Live
+
+Recording two open items plainly rather than leaving them implicit:
+
+1. **No `aws_iam_policy` or `aws_iam_role_policy` resource exists anywhere
+   in this repo's terraform, for any SNS topic** — not for `SNS_TOPIC_ARN`,
+   `CIRCUIT_BREAKER_SNS_TOPIC_ARN`, or the new `mcig-log-review` topic.
+   Whatever currently grants the reconciliation engine's execution role
+   `sns:Publish` on the first two topics isn't managed as IaC in this repo
+   at all. It is genuinely unknown whether that role has publish rights on
+   `mcig-log-review` — `sns_log_review.tf`'s own "IAM reminder" comment
+   assumes a policy file exists to go find and update; it doesn't.
+
+2. **`review_run()` has never been exercised end-to-end against live
+   data.** Nothing in this log confirms an actual reconciliation run has
+   triggered either the recurrence check or the volume-anomaly check, or
+   that an email has ever actually arrived from `mcig-log-review`. If the
+   IAM gap above is real, `publish_with_deadletter()` means a failure here
+   fails closed into `deadletter_alerts.jsonl` rather than crashing a run
+   — but that fallback path is untested too. Both items need a live
+   verification pass before this feature can be called done.

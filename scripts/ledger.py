@@ -90,11 +90,86 @@ class Ledger:
             conn.close()
 
     def get_all_findings(self) -> list[dict]:
-        """Returns every row ever written — useful for trend/history queries."""
+        """Returns every row ever written — useful for trend/history queries.
+        Prefer get_recent_findings() / get_occurrences_for_finding() for
+        anything that runs automatically per-cycle; this is unbounded and
+        gets slow as the ledger grows. Kept for ad hoc/manual use."""
         conn = self._get_connection()
         conn.row_factory = sqlite3.Row
         try:
             rows = conn.execute("SELECT * FROM findings ORDER BY run_timestamp DESC").fetchall()
+            results = []
+            for row in rows:
+                d = dict(row)
+                d["detail"] = json.loads(d["detail"])
+                results.append(d)
+            return results
+        finally:
+            conn.close()
+
+    def get_recent_run_timestamps(self, limit_runs: int) -> list[str]:
+        """Returns the most recent `limit_runs` distinct run_timestamps,
+        newest first — the bound for get_recent_findings()."""
+        conn = self._get_connection()
+        try:
+            rows = conn.execute(
+                "SELECT DISTINCT run_timestamp FROM findings ORDER BY run_timestamp DESC LIMIT ?",
+                (limit_runs,),
+            ).fetchall()
+            return [r[0] for r in rows]
+        finally:
+            conn.close()
+
+    def get_recent_findings(self, limit_runs: int) -> list[dict]:
+        """
+        Returns findings from only the most recent `limit_runs` runs,
+        instead of the entire table — this is what per-cycle automated
+        checks (e.g. s3_ingest.py's review_run) should use, since scanning
+        every row ever written doesn't scale as the ledger grows over
+        months of scheduled runs.
+        """
+        run_timestamps = self.get_recent_run_timestamps(limit_runs)
+        if not run_timestamps:
+            return []
+
+        conn = self._get_connection()
+        conn.row_factory = sqlite3.Row
+        try:
+            placeholders = ",".join("?" for _ in run_timestamps)
+            rows = conn.execute(
+                f"SELECT * FROM findings WHERE run_timestamp IN ({placeholders}) "
+                f"ORDER BY run_timestamp DESC",
+                run_timestamps,
+            ).fetchall()
+            results = []
+            for row in rows:
+                d = dict(row)
+                d["detail"] = json.loads(d["detail"])
+                results.append(d)
+            return results
+        finally:
+            conn.close()
+
+    def get_occurrences_for_finding(self, finding_id: str, limit_runs: int) -> list[dict]:
+        """
+        Returns this finding_id's rows from only the most recent
+        `limit_runs` runs — bounds the recurrence check in review_run() to
+        a rolling window instead of every row that finding_id has ever
+        produced across the ledger's full history.
+        """
+        run_timestamps = self.get_recent_run_timestamps(limit_runs)
+        if not run_timestamps:
+            return []
+
+        conn = self._get_connection()
+        conn.row_factory = sqlite3.Row
+        try:
+            placeholders = ",".join("?" for _ in run_timestamps)
+            rows = conn.execute(
+                f"SELECT * FROM findings WHERE finding_id = ? "
+                f"AND run_timestamp IN ({placeholders})",
+                (finding_id, *run_timestamps),
+            ).fetchall()
             results = []
             for row in rows:
                 d = dict(row)
