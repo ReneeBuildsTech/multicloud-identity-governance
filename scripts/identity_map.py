@@ -45,14 +45,27 @@ class IdentityMap:
                 return canonical_id
         return None
 
-    def is_orphaned(self, canonical_id: str) -> bool:
+    def is_orphaned(self, canonical_id: str, okta_valid_usernames: set[str]) -> bool:
         """
         Returns True if this identity has an AWS or GCP presence but no
-        Okta presence — the core ORPHANED_ACCOUNT condition.
+        live Okta presence — the core ORPHANED_ACCOUNT condition.
+
+        "No live Okta presence" covers two cases:
+          - no okta_username is recorded in the mapping at all, or
+          - an okta_username IS recorded, but it isn't in the live set of
+            valid Okta usernames for this run (okta_client.get_valid_usernames()) —
+            i.e. the account has been suspended/deprovisioned/deleted in Okta
+            since the mapping was last updated.
+
+        okta_valid_usernames must come from a live fetch each run. Checking
+        only the static mapping file would miss real-time Okta deactivation —
+        the mapping records that an identity *was* linked to an Okta account,
+        not that the account is still active.
         """
         entry = self.get(canonical_id)
         if entry is None:
             return False
         has_cloud_presence = bool(entry.get("aws_iam_user")) or bool(entry.get("gcp_identity"))
-        has_okta_presence = bool(entry.get("okta_username"))
-        return has_cloud_presence and not has_okta_presence
+        okta_username = entry.get("okta_username")
+        has_live_okta_presence = bool(okta_username) and okta_username in okta_valid_usernames
+        return has_cloud_presence and not has_live_okta_presence

@@ -6,6 +6,9 @@ mapping (see BUILD_LOG.md / project docs for rationale):
   MISSING_MFA          -> ALERT only (can't safely automate MFA enrollment)
   ORPHANED_ACCOUNT     -> ALERT only (deletion requires human judgment)
   GCP_SA_KEY_SPRAWL    -> ALERT only (unclear blast radius without review)
+  IDENTITY_MAP_DRIFT   -> ALERT only (a stale/missing mapping entry needs a
+                          human to correct config/identity_map.json — the
+                          engine won't guess at the correct mapping)
 
 ADR-007 circuit breaker: if a single run would auto-remediate more than
 CIRCUIT_BREAKER_THRESHOLD findings, ALL auto-remediation for that run is
@@ -19,6 +22,7 @@ import boto3
 from scripts.config import config
 from scripts.clients.aws_client import AWSClient
 from scripts.ledger import Ledger
+from scripts.alerting import publish_with_deadletter
 
 logging.basicConfig(
     level=logging.INFO,
@@ -27,7 +31,7 @@ logging.basicConfig(
 log = logging.getLogger("remediate")
 
 AUTO_REMEDIATE_TYPES = {"INACTIVE_CREDENTIAL"}
-ALERT_ONLY_TYPES = {"MISSING_MFA", "ORPHANED_ACCOUNT", "GCP_SA_KEY_SPRAWL"}
+ALERT_ONLY_TYPES = {"MISSING_MFA", "ORPHANED_ACCOUNT", "GCP_SA_KEY_SPRAWL", "IDENTITY_MAP_DRIFT"}
 
 
 class RemediationEngine:
@@ -37,7 +41,9 @@ class RemediationEngine:
         self.threshold = int(config.circuit_breaker_threshold)
 
     def _send_alert(self, topic_arn: str, subject: str, message: str):
-        self.sns.publish(TopicArn=topic_arn, Subject=subject, Message=message)
+        publish_with_deadletter(
+            self.sns, topic_arn, subject, message, log_dir=config.log_dir
+        )
 
     def _remediate_inactive_credential(self, finding: dict) -> bool:
         """Deletes an already-inactive AWS access key. Returns True on success."""

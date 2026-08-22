@@ -38,9 +38,9 @@ def run_diff(
     findings = []
     all_identities = identity_map.all_identities()
 
-    # --- ORPHANED_ACCOUNT: cloud presence, no Okta presence ---
+    # --- ORPHANED_ACCOUNT: cloud presence, no *live* Okta presence ---
     for canonical_id in all_identities:
-        if identity_map.is_orphaned(canonical_id):
+        if identity_map.is_orphaned(canonical_id, okta_valid_usernames):
             entry = identity_map.get(canonical_id)
             findings.append({
                 "finding_id": _finding_id(canonical_id, "ORPHANED_ACCOUNT"),
@@ -96,6 +96,74 @@ def run_diff(
                 "detail": {
                     "gcp_identity": sa_email,
                     "key_ids": [k["key_id"] for k in user_managed_keys],
+                },
+            })
+
+    return findings
+
+
+def check_identity_map_drift(
+    okta_valid_usernames: set[str], identity_map: "IdentityMap"
+) -> list[dict]:
+    """
+    Detects drift between config/identity_map.json and live Okta state —
+    independent of run_diff()'s findings, since drift can exist even for
+    identities with no cloud presence (and therefore no ORPHANED_ACCOUNT
+    finding to piggyback on).
+
+    Two directions, both real risks:
+
+      STALE_MAPPING: an okta_username is recorded in the map, but it's no
+      longer in the live valid-usernames set. This is the same live-vs-
+      static gap that made is_orphaned() wrong before it took
+      okta_valid_usernames — this check surfaces it explicitly as its own
+      finding so someone corrects the map, rather than relying on it only
+      showing up indirectly through ORPHANED_ACCOUNT for identities that
+      happen to also have cloud presence.
+
+      UNMAPPED_LIVE_USER: a live, valid Okta user has no entry anywhere in
+      the map. Not dangerous by itself, but it means if this person is
+      ever granted AWS/GCP access, find_by_aws_iam_user() /
+      find_by_gcp_identity() won't resolve them to a canonical identity —
+      orphan detection silently won't cover them until someone adds the
+      mapping.
+
+    Returns findings in the same shape as run_diff(), finding_type
+    "IDENTITY_MAP_DRIFT", so they flow through the same ledger/alert path.
+    """
+    findings = []
+    all_identities = identity_map.all_identities()
+
+    # --- STALE_MAPPING: mapped okta_username no longer live ---
+    for canonical_id, entry in all_identities.items():
+        okta_username = entry.get("okta_username")
+        if okta_username and okta_username not in okta_valid_usernames:
+            findings.append({
+                "finding_id": _finding_id(canonical_id, "IDENTITY_MAP_DRIFT"),
+                "finding_type": "IDENTITY_MAP_DRIFT",
+                "identity": canonical_id,
+                "detail": {
+                    "drift_type": "STALE_MAPPING",
+                    "mapped_okta_username": okta_username,
+                    "reason": "okta_username recorded in identity_map.json is no longer a valid live Okta user",
+                },
+            })
+
+    # --- UNMAPPED_LIVE_USER: live Okta user with no mapping entry ---
+    mapped_okta_usernames = {
+        entry.get("okta_username")
+        for entry in all_identities.values()
+        if entry.get("okta_username")
+    }
+    for live_username in okta_valid_usernames:
+        if live_username not in mapped_okta_usernames:
+            findings.append({
+                "finding_id": _finding_id(live_username, "IDENTITY_MAP_DRIFT"),
+                "finding_type": "IDENTITY_MAP_DRIFT",
+                "identity": live_username,
+                "detail": {
+                    "drift_type": "UNMAPPED_LIVE_USER",
+                    "reason": "Live, valid Okta user has no entry in identity_map.json",
                 },
             })
 

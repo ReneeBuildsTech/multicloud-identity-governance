@@ -14,7 +14,7 @@ from scripts.identity_map import IdentityMap
 from scripts.clients.okta_client import OktaClient
 from scripts.clients.aws_client import AWSClient
 from scripts.clients.gcp_client import GCPClient
-from scripts.diff import run_diff
+from scripts.diff import run_diff, check_identity_map_drift
 from scripts.ledger import Ledger
 from scripts.s3_ingest import S3Ingest
 
@@ -80,6 +80,14 @@ def run_reconciliation() -> dict:
         identity_map=identity_map,
     )
 
+    drift_findings = check_identity_map_drift(
+        okta_valid_usernames=results["okta"],
+        identity_map=identity_map,
+    )
+    if drift_findings:
+        log.warning(f"identity_map.json drift detected: {len(drift_findings)} finding(s)")
+    findings.extend(drift_findings)
+
     log.info(f"Diff complete: {len(findings)} findings")
 
     ledger = Ledger(db_path=config.db_path)
@@ -87,7 +95,7 @@ def run_reconciliation() -> dict:
     log.info(f"Findings written to ledger, run_timestamp={run_timestamp}")
 
     s3_ingest = S3Ingest()
-    s3_key = s3_ingest.ingest_run(run_timestamp)
+    s3_key = s3_ingest.ingest_run(run_timestamp, identity_map=identity_map)
     log.info(f"Findings ingested to S3: {s3_key}")
 
     return {
