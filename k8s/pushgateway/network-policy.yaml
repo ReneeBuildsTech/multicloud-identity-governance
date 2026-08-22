@@ -1,0 +1,54 @@
+# Default-deny scoped to this one pod (app: pushgateway). Egress: [] —
+# a Pushgateway never initiates outbound connections (it only receives
+# pushes and serves scrapes) and never resolves a hostname, so no DNS
+# egress is needed either. Same reasoning as pam-sim's identical policy.
+#
+# Ingress source for the host-triggered push path is NOT the loopback or
+# LAN address it might look like from the host side — tested live, not
+# assumed, because this is the first pod on this cluster ever pushed to
+# from OUTSIDE the pod network (grc-access-ai's and pam-sim's Pushgateway
+# pushes both originate from in-cluster Jobs/pods, reachable via a normal
+# podSelector rule instead).
+#
+# Test performed: `tcpdump -i any -n "port 9091 or port 30091"` while
+# curl-POSTing to both http://127.0.0.1:30091/... and
+# http://DENYLIST_ENTRY_24:30091/... (the NodePort, from the same VM the k3s
+# node runs on). Both arrived at the pod's veth as
+# `10.42.0.1.<srcport> > 10.42.0.107.9091` — i.e. SNAT'd to 10.42.0.1, the
+# cni0 bridge gateway address, regardless of which host-side address was
+# used to reach the NodePort. This is expected kube-proxy "hairpin"
+# behavior: `externalTrafficPolicy: Local` preserves the real client IP
+# for traffic arriving from a genuinely external network interface, but
+# traffic that originates ON the same node as the NodePort it's calling
+# still gets masqueraded to the bridge gateway address — the
+# SNAT-skip guarantee is specifically about external clients, not
+# same-node hairpin traffic. The original assumption (loopback/LAN
+# ipBlock) was wrong; this rule reflects what was actually observed.
+#
+# 10.42.0.1 is the pod-network bridge gateway, not a real pod's own
+# address — no legitimate pod on this single node can present as that
+# source IP, so this remains a narrow rule (host-hairpin traffic only),
+# not a stand-in for "any pod in the cluster."
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pushgateway-netpol
+  namespace: mig
+spec:
+  podSelector:
+    matchLabels:
+      app: pushgateway
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 10.42.0.1/32
+        - podSelector:
+            matchLabels:
+              app: prometheus
+      ports:
+        - port: 9091
+          protocol: TCP
+  egress: []

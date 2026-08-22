@@ -1,0 +1,62 @@
+# Bridges MIG's host-side systemd-timer processes (reconcile.py,
+# remediate.py — not in-cluster pods) into Prometheus. No prior namespace
+# on this cluster has pushed metrics from OUTSIDE the cluster before —
+# grc-access-ai's and pam-sim's Pushgateway pushes both originate from
+# in-cluster Jobs/pods. Exposed as NodePort rather than ClusterIP because
+# the push source (scripts/metrics.py, run from this same VM by
+# run_reconciliation.sh) has no in-cluster identity to route through.
+#
+# externalTrafficPolicy: Local (not the ClusterIP-style DNAT default)
+# preserves the real source IP as seen by kube-proxy, rather than SNATing
+# it to a node IP — safe specifically because this is a single-node
+# cluster (confirmed via `kubectl get nodes`, one node,
+# rhel10-iam.local): "Local" only ever needs to route to a node-local
+# pod, which is the only kind that exists here. See
+# network-policy.yaml for what source IP this pod actually observed once
+# live-tested — not assumed here.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pushgateway
+  namespace: mig
+spec:
+  type: NodePort
+  externalTrafficPolicy: Local
+  selector:
+    app: pushgateway
+  ports:
+    - name: http
+      port: 9091
+      targetPort: 9091
+      nodePort: 30091
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pushgateway
+  namespace: mig
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pushgateway
+  template:
+    metadata:
+      labels:
+        app: pushgateway
+    spec:
+      # RBAC audit (k8s/rbac_audit.sh): Pushgateway is a passive metrics
+      # store, never calls the K8s API — token unmounted entirely.
+      automountServiceAccountToken: false
+      containers:
+        - name: pushgateway
+          image: docker.io/prom/pushgateway:v1.11.0
+          ports:
+            - containerPort: 9091
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi

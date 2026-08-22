@@ -1,0 +1,166 @@
+{
+  "title": "MIG - Reconciliation Observability",
+  "uid": "mig-observability",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "time": { "from": "now-7d", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Time Since Last Successful Reconciliation",
+      "description": "time() - mig_reconciliation_last_success_timestamp_seconds. This Gauge is the primary staleness signal, deliberately not a Counter's rate()/increase() - every metric here arrives via Pushgateway from a fresh host-side process each run (see scripts/metrics.py), and push_to_gateway() replaces the job's metric group wholesale rather than accumulating. A Gauge read directly is unaffected by that; a Counter's rate() is not (see k8s/prometheus/rules-configmap.yaml).",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - mig_reconciliation_last_success_timestamp_seconds"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 43200 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Most Recent Run's Dead-Letter Alert Count",
+      "description": "mig_deadletter_alerts_total, incremented in alerting.py::_write_deadletter - the single chokepoint for every failed SNS publish across the whole pipeline. Reflects only the most recent run's push (see panel 1's note on Pushgateway replace semantics), not a cumulative lifetime count.",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mig_deadletter_alerts_total"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Pushgateway Scrape Target Health",
+      "description": "Prometheus's own up{} metric for the mig_pushgateway scrape job - genuine Prometheus-native health, not something pushed, so none of the replace-semantics caveats above apply to this one.",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"mig_pushgateway\"}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          },
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "DOWN" }, "1": { "text": "UP" } } }
+          ]
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Reconciliation Run Duration (p95, per run)",
+      "description": "histogram_quantile over the raw (non-rate) mig_reconciliation_duration_seconds_bucket. Deliberately not wrapped in rate() - each push is one run's single observation, so this renders as a step function that changes value once per run and stays flat between runs, which is the correct shape for a Pushgateway-sourced histogram (see rules-configmap.yaml's note).",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum(mig_reconciliation_duration_seconds_bucket) by (le))",
+          "legendFormat": "p95 duration"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 5,
+      "title": "Findings by Type (most recent run)",
+      "description": "mig_findings_total by finding_type - a per-run snapshot (Pushgateway replace semantics again), not a running total across every run this ledger has ever recorded. For full history, query the ledger/S3 export directly, not this panel.",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mig_findings_total",
+          "legendFormat": "{{finding_type}}"
+        }
+      ],
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "bars" } } }
+    },
+    {
+      "id": 6,
+      "title": "Remediation Actions by Outcome (most recent run)",
+      "description": "mig_remediation_actions_total{finding_type, outcome} from remediate.py's own separate push (job=mig_remediate) - outcome is one of auto_remediated / alert_only / circuit_breaker_tripped, matching ADR-007's vocabulary. Per-run snapshot, same replace-semantics caveat as panel 5.",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mig_remediation_actions_total",
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "custom": { "drawStyle": "bars", "stacking": { "mode": "normal" } } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "circuit_breaker_tripped" }, "properties": [{ "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "auto_remediated" }, "properties": [{ "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "alert_only" }, "properties": [{ "id": "color", "value": { "fixedColor": "orange", "mode": "fixed" } }] }
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "title": "Reconciliation Run Outcome (most recent run)",
+      "description": "mig_reconciliation_runs_total{status} - whichever status label this run's process incremented (success or failure; the other label is simply absent from that push, not zero, since a fresh process only ever touches one of the two).",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mig_reconciliation_runs_total",
+          "legendFormat": "{{status}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "custom": { "drawStyle": "bars" } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "success" }, "properties": [{ "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "failure" }, "properties": [{ "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } }] }
+        ]
+      }
+    }
+  ]
+}

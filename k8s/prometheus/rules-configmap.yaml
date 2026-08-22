@@ -1,0 +1,78 @@
+# Plain Prometheus rule-file format, not Operator/CRDs — matches this
+# portfolio's established convention (keycloak-iam-lab, grc-access-ai).
+#
+# Every expression below is a direct/instantaneous read, deliberately NOT
+# rate()/increase() over time. Reason: every one of these metrics arrives
+# via Pushgateway from a fresh host-side Python process (scripts/reconcile.py,
+# scripts/remediate.py — see scripts/metrics.py), and push_to_gateway()
+# REPLACES that job's metric group wholesale on each push rather than
+# accumulating. rate()/increase() need a genuinely changing series to mean
+# anything — over a push-replaced series they'd either read as a single
+# instantaneous jump (right after a push) or flatline at 0 the rest of the
+# time, the same anti-pattern grc-access-ai's k8s/README.md documented and
+# warned against. A direct comparison against the last-pushed value is the
+# correct query shape here: each push is a complete, self-contained
+# snapshot of that run's outcome, not a delta to accumulate.
+#
+# No `alerting: alertmanagers:` block is configured in prometheus/configmap.yaml
+# this sub-wave, so these fire/pend and are visible via Prometheus's own
+# /alerts API, but are not yet routed anywhere — Alertmanager routing
+# (including any cross-project consistency with iam-auditor-ai) is Sub-wave
+# 3 scope per CLAUDE.md, not this Foundation sub-wave.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-rules
+  namespace: mig
+data:
+  mig-alerts.yml: |
+    groups:
+      - name: mig-alerts
+        rules:
+          - alert: MIGReconciliationStale
+            # mcig-reconcile.timer runs every 6h (BUILD_LOG.md, Phase 4.9) —
+            # 43200s is 2x that cadence, tolerating one missed/delayed run
+            # before paging, not zero.
+            expr: time() - mig_reconciliation_last_success_timestamp_seconds > 43200
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: "MIG reconciliation has not succeeded recently"
+              description: "No successful reconcile.py run recorded in over 12h (2x the 6h systemd timer cadence)."
+
+          - alert: MIGReconciliationFailing
+            expr: mig_reconciliation_runs_total{status="failure"} == 1
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: "MIG reconciliation's most recent run failed"
+              description: "The last reconcile.py run pushed status=\"failure\" — see logs/reconcile_*.log for the run that produced this."
+
+          - alert: MIGCircuitBreakerTripped
+            expr: mig_remediation_actions_total{outcome="circuit_breaker_tripped"} > 0
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: "MIG's ADR-007 auto-remediation circuit breaker tripped"
+              description: "A remediate.py run would have auto-remediated more findings than CIRCUIT_BREAKER_THRESHOLD — all auto-remediation for that run was halted. Manual review required."
+
+          - alert: MIGDeadLetterAlertsPresent
+            expr: mig_deadletter_alerts_total > 0
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: "MIG's most recent run had one or more dead-lettered SNS alerts"
+              description: "publish_with_deadletter() caught at least one failed SNS publish this run — check logs/deadletter_alerts.jsonl."
+
+          - alert: MIGPushgatewayTargetDown
+            expr: up{job="mig_pushgateway"} == 0
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Prometheus cannot scrape the mig Pushgateway"
+              description: "The pushgateway target in the mig namespace has been unreachable for 5m — host-side metric pushes have nowhere to land."

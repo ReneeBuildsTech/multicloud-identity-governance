@@ -1,0 +1,40 @@
+# Default-deny scoped to this one pod (app: grafana). No ingress rule at
+# all - access is via `kubectl port-forward` only (confirmed decision,
+# not an oversight), matching pam-sim's Wave 2 Grafana policy exactly.
+# Caveat carried over from that policy, not re-litigated here: port-forward
+# connects kubelet -> pod directly and may not be subject to the same
+# NetworkPolicy enforcement as Service/pod-to-pod traffic - verify this
+# still holds true once this policy is live (see ITDR_WAVE_BUILD_LOG.md).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: grafana-netpol
+  namespace: mig
+spec:
+  podSelector:
+    matchLabels:
+      app: grafana
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: prometheus
+      ports:
+        - port: 9090
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
