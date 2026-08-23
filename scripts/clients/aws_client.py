@@ -61,6 +61,7 @@ class AWSClient:
             "access_key_1_active": bool,
             "has_any_key": bool,
             "access_key_1_last_rotated": str,
+            "access_key_1_last_used_date": str,
           },
           ...
         }
@@ -68,8 +69,14 @@ class AWSClient:
         list_access_keys) rather than trusting the credential report alone —
         that report only refreshes once every 4 hours and can report stale
         data after a key has been deleted or MFA has been enrolled.
-        access_key_1_last_rotated is still sourced from the credential
-        report, since rotation history isn't available via a faster API.
+        access_key_1_last_rotated and access_key_1_last_used_date are both
+        still sourced from the credential report, since neither rotation
+        nor usage history is available via a faster API. last_rotated is
+        creation/rotation time, not an occurrence signal for INACTIVE_
+        CREDENTIAL — last_used_date is the closer proxy (ITDR Wave Sub-wave
+        2: ledger.py only records a detection/write timestamp, not a real
+        occurrence one, so this is threaded through as the best available
+        occurrence proxy for this one finding type; see ITDR_WAVE_BUILD_LOG.md).
         Skips the <root_account> pseudo-user — not a real IAM identity
         and not something this project remediates.
         """
@@ -90,5 +97,6 @@ class AWSClient:
                 "access_key_1_active": has_active_key,
                 "has_any_key": bool(live_key_ids),
                 "access_key_1_last_rotated": row["access_key_1_last_rotated"],
+                "access_key_1_last_used_date": row["access_key_1_last_used_date"],
             }
         return result

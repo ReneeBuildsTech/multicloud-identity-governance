@@ -78,6 +78,15 @@ def run_diff(
                 "detail": {
                     "aws_iam_user": aws_username,
                     "access_key_1_last_rotated": info.get("access_key_1_last_rotated"),
+                    # Occurrence-time proxy for this finding type (ITDR
+                    # Wave Sub-wave 2) — last_rotated is creation/rotation
+                    # time, not when the key went inactive; last_used_date
+                    # is the closer real signal. ledger.py has no genuine
+                    # occurrence column, only a detection/write timestamp,
+                    # so this is threaded through explicitly rather than
+                    # left for the detection-latency metric to fall back
+                    # to first-detected-in-ledger for this one type too.
+                    "access_key_1_last_used_date": info.get("access_key_1_last_used_date"),
                 },
             })
 

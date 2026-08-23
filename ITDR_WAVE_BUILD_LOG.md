@@ -120,3 +120,61 @@ Final live output, all three workloads:
    alerts are loaded and evaluated (visible via Prometheus's own `/alerts` API) but not routed anywhere. Per CLAUDE.md, Alertmanager routing
    (including cross-project consistency with `iam-auditor-ai`) is Sub-wave 3 scope.
 4. Grafana is reachable via `kubectl port-forward` only (confirmed decision, matches `pam-sim`'s Wave 2 pattern) — no ingress route this sub-wave.
+
+## Sub-wave 2: Detection & findings
+
+### Occurrence-timestamp pre-check (gates the detection-latency metric's design)
+
+Checked directly, not assumed: `scripts/ledger.py`'s schema has exactly
+one timestamp column, `run_timestamp`, generated via
+`datetime.now(timezone.utc)` at write time — a detection/write timestamp,
+not an occurrence one. Checked every finding constructor in `scripts/diff.py`
+and the upstream client code too:
+
+| Finding type | Occurrence timestamp today? | What's available upstream but not threaded through |
+|---|---|---|
+| `ORPHANED_ACCOUNT` | None | Okta's raw user object has `statusChanged`; `okta_client.py::get_users()` only extracts `id`/`username`/`status` |
+| `MISSING_MFA` | None | No AWS API exposes this without CloudTrail, not queried anywhere |
+| `INACTIVE_CREDENTIAL` | Only `access_key_1_last_rotated` (rotation time, not occurrence) | `access_key_1_last_used_date` was available in the credential report row but not extracted |
+| `GCP_SA_KEY_SPRAWL` | None | Cloud Asset Inventory's key resource may carry `validAfterTime` — unconfirmed, `gcp_client.py` only greps for the `USER_MANAGED` substring and discards the rest |
+| `IDENTITY_MAP_DRIFT` | None | Pure config-vs-live-state comparison at scan time; no source event to anchor to |
+
+**No real occurrence timestamp exists anywhere in this data model.**
+Confirmed by reading the schema and every finding constructor.
+
+**Approved fallback**: use the earliest `run_timestamp` for a given
+`finding_id` as a "first-detected" proxy, explicitly labeled as
+*time-since-first-detected-by-MIG*, not true occurrence-to-detection
+latency, bounded below by the ~6h reconciliation cadence. To be documented
+explicitly wherever the detection-latency metric is surfaced (dashboard,
+future ADR) once built — not yet built as of this entry.
+
+**Implemented now, scoped and small**: `access_key_1_last_used_date`
+threaded through `aws_client.py::get_findings_data()` into
+`INACTIVE_CREDENTIAL`'s `detail` — a genuinely better real occurrence
+proxy than `access_key_1_last_rotated` for this one finding type, cheap
+to add since the credential report row already carries it. The other four
+finding types stay on the first-detected proxy only — not over-engineered
+with signals that don't exist upstream. Covered by a new test,
+`test_inactive_credential_carries_last_used_date_as_occurrence_proxy`
+(`tests/test_diff_logic.py`). Full suite re-run: 63 passed.
+
+### Finding: unused `msal==1.31.0` dependency in `requirements.txt`
+
+Discovered while confirming zero Azure data sources exist in this
+portfolio (see `iam-auditor-ai/ITDR_WAVE_BUILD_LOG.md`'s azure_rbac entry
+for the full investigation — this repo's `ADR-006` is what that
+investigation cross-references). `grep -rln "import msal"` across the
+whole repo returns nothing — the dependency is listed but never imported
+anywhere in `scripts/`. Almost certainly leftover from the original
+pre-`ADR-006` tri-cloud plan (Azure/Entra auth was going to use MSAL),
+never cleaned up when Azure was deferred.
+
+**Not removed as part of this sub-wave.** Flagging per instruction rather
+than acting unilaterally: this is unrelated to the `azure_rbac` scoring
+work actually being built (that work lives entirely in `iam-auditor-ai`,
+fixture-based, no Azure SDK involved at all), and dependency removal is
+the kind of change that deserves its own deliberate commit rather than
+riding along inside a detection-logic commit. Recommend a separate,
+small cleanup pass — not urgent (an unused dependency has no runtime
+effect), but real, minor drift worth closing eventually.
