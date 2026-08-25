@@ -375,3 +375,261 @@ live)".
    change here. Alerts route correctly and are visible via Alertmanager's
    own API; whether anything downstream of Alertmanager notifies a human
    was not investigated.
+
+## Sub-wave 4: NHI governance
+
+### Investigation before building (per explicit instruction)
+
+1. **What the "entitlement engine" concretely is**: `scripts/diff.py`'s
+   `run_diff()` plus `check_identity_map_drift()` — a set of pure
+   comparison functions taking live-source data (Okta/AWS/GCP) and
+   `identity_map.json` as input, returning finding dicts. It has always
+   governed human identities only; nothing in it enumerated GCP service
+   accounts as first-class subjects before this sub-wave.
+2. **What WIF infrastructure actually exists/is applied**: confirmed live
+   via `terraform/wif/main.tf` + `terraform.tfstate` —
+   `google_iam_workload_identity_pool.mcig_pool` and
+   `google_iam_workload_identity_pool_provider.mcig_aws_provider`, real
+   AWS-account federation (`attribute_mapping` keys off `assertion.arn`/
+   `assertion.account`). No `google_service_account` resource exists
+   anywhere in this repo's Terraform — `DENYLIST_ENTRY_29` and `orphan-svc`
+   were created manually, out-of-band from IaC.
+3. **What NHIs actually exist, live**: `gcloud iam service-accounts list
+   --project=DENYLIST_ENTRY_28` (once IAM permissions were resolved, below)
+   returned exactly two real, enabled service accounts:
+   `DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com` and
+   `orphan-svc@DENYLIST_ENTRY_28.iam.gserviceaccount.com`. No k8s or AWS IAM
+   role enumeration was performed — out of scope, named below.
+4. **Whether existing finding types generalize**: none do cleanly.
+   `ORPHANED_ACCOUNT`, `MISSING_MFA`, and `INACTIVE_CREDENTIAL` all encode
+   human-identity assumptions (an MFA factor, an "owner went inactive"
+   narrative) that don't map onto a service account's actual risk
+   surface. `GCP_SA_KEY_SPRAWL` and `IDENTITY_MAP_DRIFT` were the only two
+   with a directly reusable shape — `IDENTITY_MAP_DRIFT`'s
+   live-source-vs-static-map comparison pattern was the one selected to
+   reuse.
+5. **Proposed scope**: a new `UNGOVERNED_SERVICE_ACCOUNT` finding type,
+   GCP-only, reusing `IDENTITY_MAP_DRIFT`'s comparison pattern — approved
+   by the user as scoped, with an explicit live-fire gate on
+   `DENYLIST_ENTRY_29` before proceeding further.
+
+### Built: `check_ungoverned_service_accounts()`
+
+`scripts/clients/gcp_client.py` gained `list_service_accounts()`, and
+`scripts/diff.py` gained `check_ungoverned_service_accounts()` immediately
+after `check_identity_map_drift()` — same shape, same `_finding_id()`
+helper, same one-direction "live thing with no map entry" comparison.
+Wired into `scripts/reconcile.py` as its own fetch
+(`fetch_gcp_service_accounts()`, its own `GCPClient` instance, its own
+`ThreadPoolExecutor` source) and its own post-diff check block, mirroring
+exactly how `check_identity_map_drift()` sits alongside `run_diff()`
+rather than being folded into it.
+
+### The IAM/credential debugging saga — two real, independent root causes
+
+The first live probe against the new `list_service_accounts()` method
+failed with `504 DeadlineExceeded`. Investigated properly rather than
+patched around:
+
+- Tried three different API surfaces for the same underlying question —
+  Cloud Asset Inventory `ServiceAccount` search (mirroring the existing
+  working `get_service_accounts_with_keys()`, which searches
+  `ServiceAccountKey` instead), the direct `iam_admin_v1.IAMClient.list_service_accounts()`,
+  and a narrower single-resource `GetServiceAccount` — all three hung
+  identically. This ruled out "wrong API for this asset type" and
+  "list is too broad/expensive" as explanations.
+- Ruled out network/DNS/firewall: `getent hosts` resolved both
+  `iam.googleapis.com` and `cloudasset.googleapis.com`; raw `/dev/tcp`
+  connections to port 443 succeeded for both.
+- Ruled out API-not-enabled: `gcloud services list --enabled
+  --project=DENYLIST_ENTRY_28` confirmed `iam.googleapis.com` enabled.
+- **Root cause #1, confirmed live**: `gcloud projects get-iam-policy
+  DENYLIST_ENTRY_28` showed `DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com`
+  held only `roles/cloudasset.viewer` project-wide — no IAM Admin API
+  grant at all. Per explicit user approval, fixed with:
+  ```
+  gcloud projects add-iam-policy-binding DENYLIST_ENTRY_28 \
+    --member="serviceAccount:DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com" \
+    --role="roles/iam.securityReviewer" \
+    --condition=None
+  ```
+  Confirmed applied via the command's own output and a follow-up
+  `get-iam-policy` check.
+- The grant appeared to have **no effect for ~20 minutes of polling** —
+  well past Google's documented ~7-minute worst-case propagation window.
+  Verified `roles/iam.securityReviewer` genuinely includes
+  `iam.serviceAccounts.get`/`list` (`gcloud iam roles describe`), ruling
+  out "wrong role granted."
+- **Root cause #2, confirmed live via a raw REST diagnostic that bypassed
+  the gRPC client**: `google.auth.aws.Credentials`, when
+  `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` are absent from the process
+  environment, falls back to querying the AWS EC2 Instance Metadata
+  Service at `169.254.169.254` — unreachable on this non-EC2 VM, and it
+  hangs rather than failing fast. Every diagnostic probe in this session
+  had this exact gap, because each Bash tool invocation starts a fresh
+  shell and AWS env vars exported in one call don't persist into the
+  next. With `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_REGION`
+  explicitly exported (via `aws configure get ...`), the identical
+  `GetServiceAccount` call that had failed 10+ times over 20+ minutes
+  succeeded instantly.
+- **Honest caveat on the 504-vs-403 finding**: both factors were real and
+  independently plausible causes of the original 504s, but they were
+  never cleanly isolated from each other. Doing so would have required
+  temporarily revoking the just-granted, user-approved
+  `roles/iam.securityReviewer` binding purely to run a control test
+  (correct AWS creds, still-missing GCP permission) — reverting a live,
+  correct IAM change for diagnostic completeness wasn't judged worth it.
+  So: every 504 actually observed occurred while the AWS-env-var confound
+  was also present. The specific claim "an authenticated-but-unauthorized
+  WIF-federated credential surfaces as 504, not 403, when it lacks grants
+  for a given API surface" is plausible and consistent with what was
+  observed, but was **not independently proven** in this investigation —
+  stated here as an open question, not a confirmed finding.
+
+Production is unaffected by the AWS-env-var half of this: `run_reconciliation.sh`
+already exports `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_REGION`
+in its preamble (documented there since Phase 4.4, for the same
+WIF-auth-chain reason) — the gap was purely an artifact of ad hoc
+diagnostic shells inside this session, not a real gap in the pipeline.
+
+### Finding: `DENYLIST_ENTRY_29` was itself under-governed
+
+Stated plainly, not softened: the reconciliation engine could audit AWS
+credential hygiene, GCP key sprawl, and Okta drift, but until this
+sub-wave it could not see the list of service accounts in its own GCP
+project — including the identity it itself runs as. The entitlement
+engine did not track the identity it itself runs as. Confirmed live and
+end-to-end (not just in a standalone probe) via a real
+`scripts/run_reconciliation.sh` run: `UNGOVERNED_SERVICE_ACCOUNT` fired on
+`DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com`, exactly the
+proof-of-concept the user gated this whole check's credibility on.
+
+### A second, unplanned finding surfaced by the live run
+
+The live run produced **two** `UNGOVERNED_SERVICE_ACCOUNT` findings, not
+one:
+```
+DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com  — expected, the gate above
+orphan-svc@DENYLIST_ENTRY_28.iam.gserviceaccount.com        — not anticipated
+```
+Root cause: the *working-tree* `identity_map.json` (uncommitted — this
+file already showed as modified in `git status` before Sub-wave 4 began,
+part of pre-existing in-progress edits, not something this sub-wave
+touched) maps `orphan-svc`'s `gcp_identity` to
+`orphan-svc@DENYLIST_ENTRY_28.iam.gserviceaccount.com`. Checked against `HEAD`
+(`git show HEAD:config/identity_map.json`) to see whether this was always
+wrong: it wasn't. The **committed** version has the correct value,
+`orphan-svc@DENYLIST_ENTRY_28.iam.gserviceaccount.com`, exactly matching the
+live GCP SA. So this isn't a stale fixture that was never filled in —
+it's a real value that got overwritten with a wrong one by unrelated,
+uncommitted local edits already in progress in the working tree (the same
+diff also shows unrelated identity-label changes,
+e.g. `admin-user`→`admin-user`, that look like an anonymization
+pass, not this sub-wave's work). The check is working correctly either
+way: from its perspective, the live SA genuinely has no matching map
+entry in the file as it currently sits on disk. **Flagged, not fixed** —
+per the standing instruction not to touch or stage unrelated pre-existing
+dirty state, this file was left exactly as found. Whoever resolves that
+in-progress edit should be aware it currently regresses this one field.
+
+### Explicitly out of scope (named boundaries, not silently dropped)
+
+1. AWS IAM role governance — no `aws_iam_role` field in the schema, no
+   client capability to list roles. A separate, larger lift.
+2. Redefining `ORPHANED_ACCOUNT`'s semantics for real service accounts.
+3. Any MFA-equivalent check for NHIs.
+4. Extending `INACTIVE_CREDENTIAL` to cover IAM roles.
+
+### `.env` cleanup
+
+Removed a dead duplicate `GCP_LAB_PROJECT_ID` entry (an old placeholder
+value, `multicloud-identity-gov`, followed later in the file by the real
+value, `DENYLIST_ENTRY_28`) — `.env` is gitignored (`git check-ignore .env`
+confirms), so this never shows in a diff, but it's a real runtime fix:
+`python-dotenv` resolves duplicate keys to the **last** occurrence in the
+file (confirmed empirically), so today's behavior was already correct —
+but a duplicate key with conflicting values is a landmine for the next
+editor who doesn't know that resolution rule. Verified post-fix
+`load_dotenv()` still resolves to `DENYLIST_ENTRY_28`.
+
+Found but **not fixed**, flagged only: `GCP_SECRET_ARN` is also
+duplicated (an unfilled placeholder ARN followed later by the real one) —
+same landmine shape, left alone since it wasn't the item named for
+cleanup. `GCP_HOSTING_PROJECT_ID` and `GCP_RECONCILIATION_SA` are unset
+placeholders (not duplicated, just never replaced with real values).
+
+### Tests and full-suite verification
+
+New `tests/test_ungoverned_service_accounts.py` (6 tests, mirroring
+`test_identity_map_drift.py`'s structure): mapped-live-SA produces no
+finding, unmapped live SA (`DENYLIST_ENTRY_29`, the real identity) produces
+exactly one correctly-typed finding, multiple unmapped SAs all flagged,
+empty live set produces nothing, finding detail shape, deterministic
+`finding_id` across calls.
+
+Adding `fetch_gcp_service_accounts` as a fourth `run_reconciliation()`
+source broke `tests/test_failure_injection.py`: all 5 of its tests call
+the real, unmocked `run_reconciliation()` and previously mocked only
+`fetch_okta`/`fetch_aws`/`fetch_gcp` — every one of them started making a
+real, unmocked GCP call that hung on the same missing-AWS-env-var/IMDS
+timeout diagnosed above. Fixed by adding
+`patch.object(reconcile_module, "fetch_gcp_service_accounts", return_value=set())`
+to all 5 existing tests, and added a 6th test,
+`test_gcp_service_accounts_failure_aborts_entire_run`, since
+`fetch_gcp_service_accounts` is its own `ThreadPoolExecutor` source
+distinct from `fetch_gcp` and deserves the same "this source's failure
+aborts the whole run" coverage the other three sources already have.
+Grepped the rest of `tests/` and `scripts/` for other real,
+unmocked `run_reconciliation()`/`fetch_gcp` call sites — none found.
+
+Full suite, real output:
+```
+$ python -m pytest tests/ -q
+......................................................................   [100%]
+70 passed, 2 warnings in 1.55s
+```
+
+### Real, live, end-to-end proof
+
+`scripts/run_reconciliation.sh` (not a standalone probe) run in full,
+real output:
+```
+okta fetch succeeded
+gcp fetch succeeded
+gcp_service_accounts fetch succeeded
+aws fetch succeeded
+identity_map.json drift detected: 5 finding(s)
+Ungoverned service accounts detected: 2 finding(s)
+Diff complete: 14 findings
+Findings written to ledger, run_timestamp=2026-08-25T07:12:02.800417+00:00
+Uploaded 14 findings to s3://mcig-data-lake-123456789012/findings/...
+Exported 14 findings to shared lake: s3://org-siem-logs-123456789012/...
+Reconciliation complete: 14 findings
+reconcile.py exited with code: 0
+```
+Queried the ledger directly to confirm the two `UNGOVERNED_SERVICE_ACCOUNT`
+rows match exactly what's documented above (`DENYLIST_ENTRY_29` and
+`orphan-svc`, both real live GCP SA emails, both with reason `"Live,
+enabled GCP service account has no entry in identity_map.json"`).
+
+**Unrelated, pre-existing friction hit by this same run, not part of this
+sub-wave**: the status-page regeneration step that runs after a
+successful reconciliation failed at its `git push` — GitHub returned
+`403 Permission to ReneeBuildsTech/reneebuildstech.github.io.git denied`.
+This is a credential/permissions issue in an unrelated downstream step
+(`scripts/generate_status.py`'s publish step), not caused by or related
+to this sub-wave's changes; `reconcile.py` itself exited 0 and the
+findings/ledger/S3 path all completed correctly. Noted here for the
+record, left untouched — out of scope for NHI governance.
+
+### Known gaps carried forward (not fixed this sub-wave, on purpose)
+
+1. The four explicitly out-of-scope boundaries above.
+2. `identity_map.json`'s `orphan-svc` entry has a real domain mismatch
+   against its live GCP SA — flagged, not corrected (above).
+3. The 504-vs-403 WIF-authorization-failure-mode claim was never cleanly
+   isolated from the AWS-env-var confound — stated as plausible, not
+   proven (above).
+4. `.env`'s duplicate `GCP_SECRET_ARN` and unset placeholder values
+   (`GCP_HOSTING_PROJECT_ID`, `GCP_RECONCILIATION_SA`) — flagged, not
+   fixed (above).

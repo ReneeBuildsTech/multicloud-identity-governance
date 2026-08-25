@@ -15,7 +15,7 @@ from scripts.identity_map import IdentityMap
 from scripts.clients.okta_client import OktaClient
 from scripts.clients.aws_client import AWSClient
 from scripts.clients.gcp_client import GCPClient
-from scripts.diff import run_diff, check_identity_map_drift
+from scripts.diff import run_diff, check_identity_map_drift, check_ungoverned_service_accounts
 from scripts.ledger import Ledger
 from scripts.s3_ingest import S3Ingest
 from scripts.metrics import record_reconciliation_run, push_metrics
@@ -45,6 +45,19 @@ def fetch_gcp():
     return client.get_service_accounts_with_keys()
 
 
+def fetch_gcp_service_accounts():
+    # ITDR Wave Sub-wave 4: a separate fetch (and separate GCPClient
+    # instance) from fetch_gcp() above, rather than folding into it —
+    # keeps run_diff()'s existing gcp_service_accounts_with_keys shape
+    # untouched, same as how check_identity_map_drift() gets its own
+    # fetch/call site instead of being folded into run_diff().
+    client = GCPClient(
+        wif_config=config.get_gcp_wif_config(),
+        project_id=config.gcp_lab_project_id,
+    )
+    return client.list_service_accounts()
+
+
 def run_reconciliation() -> dict:
     """
     Runs one full reconciliation cycle. Returns a summary dict:
@@ -56,7 +69,12 @@ def run_reconciliation() -> dict:
     log.info("Starting reconciliation run")
     identity_map = IdentityMap()
 
-    sources = {"okta": fetch_okta, "aws": fetch_aws, "gcp": fetch_gcp}
+    sources = {
+        "okta": fetch_okta,
+        "aws": fetch_aws,
+        "gcp": fetch_gcp,
+        "gcp_service_accounts": fetch_gcp_service_accounts,
+    }
     results = {}
 
     with ThreadPoolExecutor(max_workers=3) as executor:
@@ -89,6 +107,14 @@ def run_reconciliation() -> dict:
     if drift_findings:
         log.warning(f"identity_map.json drift detected: {len(drift_findings)} finding(s)")
     findings.extend(drift_findings)
+
+    ungoverned_sa_findings = check_ungoverned_service_accounts(
+        live_gcp_service_accounts=results["gcp_service_accounts"],
+        identity_map=identity_map,
+    )
+    if ungoverned_sa_findings:
+        log.warning(f"Ungoverned service accounts detected: {len(ungoverned_sa_findings)} finding(s)")
+    findings.extend(ungoverned_sa_findings)
 
     log.info(f"Diff complete: {len(findings)} findings")
 
