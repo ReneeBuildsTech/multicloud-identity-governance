@@ -27,6 +27,19 @@
           credentials never committed and never silently generated, matching
           grc-access-ai/pam-sim's Grafana Secret pattern.
 
+    - name: Require Athena AWS credentials to be supplied explicitly
+      ansible.builtin.assert:
+        that:
+          - athena_aws_access_key_id is defined
+          - athena_aws_secret_access_key is defined
+        fail_msg: >-
+          athena_aws_access_key_id and athena_aws_secret_access_key are
+          required (e.g. `-e athena_aws_access_key_id=... -e
+          athena_aws_secret_access_key=...`). ITDR Wave Sub-wave 3: powers
+          Grafana's Athena datasource (cross-project correlation +
+          session/token panels) — same "never committed, never silently
+          generated" posture as grafana_admin_password above.
+
     - name: Apply mig namespace
       kubernetes.core.k8s:
         state: present
@@ -44,6 +57,21 @@
           type: Opaque
           stringData:
             GRAFANA_ADMIN_PASSWORD: "{{ grafana_admin_password }}"
+      no_log: true
+
+    - name: Create Grafana Athena datasource AWS credentials Secret
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: mig-grafana-athena-aws-creds
+            namespace: mig
+          type: Opaque
+          stringData:
+            AWS_ACCESS_KEY_ID: "{{ athena_aws_access_key_id }}"
+            AWS_SECRET_ACCESS_KEY: "{{ athena_aws_secret_access_key }}"
       no_log: true
 
     - name: Apply Prometheus scrape config

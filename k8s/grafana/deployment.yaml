@@ -50,6 +50,26 @@ spec:
                 secretKeyRef:
                   name: mig-grafana-admin
                   key: GRAFANA_ADMIN_PASSWORD
+            # ITDR Wave Sub-wave 3: official, signed Grafana Labs plugin —
+            # no GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS needed (unlike
+            # grc-access-ai's sqlite datasource plugin). Powers the
+            # cross-project correlation + session/token panels, querying
+            # okta_siem_db over Athena. Real AWS credentials for this
+            # datasource are provisioned via a separate Ansible-applied
+            # Secret, never committed — see ansible/playbooks/
+            # provision_mig_observability.yml and k8s/README.md.
+            - name: GF_INSTALL_PLUGINS
+              value: grafana-athena-datasource
+            - name: ATHENA_AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: mig-grafana-athena-aws-creds
+                  key: AWS_ACCESS_KEY_ID
+            - name: ATHENA_AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mig-grafana-athena-aws-creds
+                  key: AWS_SECRET_ACCESS_KEY
           volumeMounts:
             - name: data
               mountPath: /var/lib/grafana

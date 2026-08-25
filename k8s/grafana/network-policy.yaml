@@ -5,6 +5,12 @@
 # connects kubelet -> pod directly and may not be subject to the same
 # NetworkPolicy enforcement as Service/pod-to-pod traffic - verify this
 # still holds true once this policy is live (see ITDR_WAVE_BUILD_LOG.md).
+#
+# ITDR Wave Sub-wave 3: egress to AWS (Athena/S3/Glue, all HTTPS) added
+# below for the new Athena datasource — same ipBlock-except-cluster-CIDRs
+# pattern grc-access-ai's k8s/ingress/network-policy.yaml already
+# established for its own real AWS egress (Bedrock/SNS), not a new pattern
+# invented here.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -37,4 +43,13 @@ spec:
         - port: 53
           protocol: UDP
         - port: 53
+          protocol: TCP
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.42.0.0/16
+              - 10.43.0.0/16
+      ports:
+        - port: 443
           protocol: TCP

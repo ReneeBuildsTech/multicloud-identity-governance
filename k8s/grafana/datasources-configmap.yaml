@@ -1,10 +1,13 @@
-# Plain ConfigMap, not a Secret — deviates from grc-p1's pattern
-# (k8s/grafana/datasources.yaml.example there is applied as a Secret) on
-# purpose: that repo's Secret held a second datasource's real values in
-# some future case, but MIG's Grafana has exactly one datasource
-# (Prometheus, plain HTTP, cluster-internal, no credentials at all) — a
-# Secret would add no confidentiality here, only friction. Revisit if a
-# credentialed datasource is ever added.
+# Plain ConfigMap, not a Secret — still true for the Prometheus datasource
+# (no credentials at all). ITDR Wave Sub-wave 3 added a second, credentialed
+# datasource (Athena, for the cross-project correlation + session/token
+# panels) without needing a Secret here either: Grafana's own $__env{}
+# provisioning syntax resolves accessKey/secretKey from container env vars
+# at Grafana's own startup, so the real values never appear in this
+# committed file — they're set via a separate Secret
+# (mig-grafana-athena-aws-creds, Ansible-applied, never committed) mounted
+# as env vars on the Grafana container. See deployment.yaml and
+# ansible/playbooks/provision_mig_observability.yml.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -20,3 +23,16 @@ data:
         url: http://prometheus.mig.svc.cluster.local:9090
         isDefault: true
         uid: prometheus
+      - name: Athena
+        type: grafana-athena-datasource
+        access: proxy
+        uid: athena-okta-siem
+        jsonData:
+          defaultRegion: us-east-1
+          catalog: AwsDataCatalog
+          database: okta_siem_db
+          workgroup: primary
+          authType: keys
+        secureJsonData:
+          accessKey: "$__env{ATHENA_AWS_ACCESS_KEY_ID}"
+          secretKey: "$__env{ATHENA_AWS_SECRET_ACCESS_KEY}"

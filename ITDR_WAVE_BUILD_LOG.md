@@ -178,3 +178,200 @@ the kind of change that deserves its own deliberate commit rather than
 riding along inside a detection-logic commit. Recommend a separate,
 small cleanup pass — not urgent (an unused dependency has no runtime
 effect), but real, minor drift worth closing eventually.
+
+## Sub-wave 3: Cross-project layer
+
+### Investigation before building (per explicit instruction)
+
+- **Alertmanager**: confirmed live before wiring to it, not assumed — a
+  real Alertmanager (`pod/alertmanager-5f7554dbcc-4c5bc`, `1/1 Running`)
+  already exists in the `keycloak` namespace on this shared cluster,
+  matching `grc-access-ai`'s own established pattern. Neither `mig` nor
+  `iam-auditor` had an `alerting:` block configured — both genuinely
+  unrouted, nothing had drifted since Sub-wave 1.
+- **Correlation anchor**: re-confirmed `azure_rbac` is still fixture-only
+  (no code changes since Sub-wave 2) — disqualified as an anchor. Found
+  real structural overlap instead: MIG and `iam-auditor-ai` audit the
+  *same* AWS account (`123456789012`, confirmed via both repos' own
+  config, not inferred). Also found a real limit on that overlap before
+  building around it — see below.
+- **Session/token signal**: Okta's System Log API is live and reachable
+  (`GET /api/v1/logs → HTTP 200`) with credentials already configured for
+  MIG, unlike Azure. Found that real infrastructure for this already
+  exists in `project-3-okta-siem-stage2` — a working `okta_siem_logs`
+  Glue table (45,337 real rows, real session/token event types) already
+  successfully joined against MIG's findings once, documented in this
+  file's own P3-correlation entry above.
+
+### Finding: P3's Okta ingestion pipeline is confirmed stopped, not quiet
+
+A separate, flaggable finding from the correlation-anchor investigation —
+infrastructure that worked, was used successfully once (the documented
+join above), and silently went stale with nothing catching it until this
+investigation:
+
+- **No poller Lambda exists in the account.** `aws lambda list-functions`
+  shows exactly three functions total (`rbasis-promo-check`,
+  `okta-siem-responder` — a reactive failed-login handler, not an
+  ingestion poller — and `compliance-monitor-ingestor`, belonging to a
+  different project). Nothing named or shaped like an Okta System Log
+  poller exists.
+- **No scheduled EventBridge rule exists that could invoke one.** Both
+  live rules (`okta-failed-logins`, `org-compliance-drift`) are
+  event-pattern-based, not `rate()`/`cron()` schedules.
+- **The DynamoDB cursor table (`okta-siem-cursor`) is frozen at exactly
+  `2026-08-06T19:09:40.648Z`** — the identical timestamp as
+  `okta_siem_logs`'s most recent row. A poller that's merely quiet (still
+  scheduled, just finding nothing new) would still checkpoint forward on
+  each run; this cursor hasn't moved since that exact moment, and there's
+  no deployed mechanism left that could move it.
+
+**Decision**: reuse `okta_siem_logs` as-is, explicitly labeled as a
+historical snapshot (data through 2026-08-06), not a live feed. Reviving
+P3's poller is out of scope for this sub-wave — that's P3's own
+maintenance, not ITDR Wave. Every panel/query using this table carries
+the label in its own title, not just in this doc (see the Grafana panel
+below).
+
+### Built and verified live: Alertmanager routing
+
+`k8s/prometheus/configmap.yaml` now has an `alerting: alertmanagers:`
+block pointing at `alertmanager.keycloak.svc.cluster.local:9093`.
+`k8s/prometheus/network-policy.yaml` got a matching egress rule. The
+shared Alertmanager's own `NetworkPolicy` (in the `keycloak` namespace —
+not this repo, no accessible source-of-truth file found for it, edited
+live via `kubectl apply` with the full existing spec preserved and two
+new ingress entries added, mirroring the existing `grc-p1` entry exactly)
+needed updating too — a Prometheus egress rule alone isn't sufficient,
+NetworkPolicy is enforced on both ends.
+
+Verified with real propagation, not just discovery:
+```
+$ curl .../api/v1/alertmanagers
+{"activeAlertmanagers": [{"url": "http://alertmanager.keycloak.svc.cluster.local:9093/api/v2/alerts"}]}
+```
+Then polled a real alert (`MIGReconciliationStale`) through its actual
+`pending` → `firing` transition (`for: 5m`, ~5.5 minutes observed) after
+a Prometheus restart, and confirmed it — along with `iam-auditor-ai`'s
+`IAMAuditorScanStale` — showing as `active` in Alertmanager's own
+`/api/v2/alerts`:
+```
+MIGReconciliationStale | active | {alertname, job=mig_reconcile, severity=critical}
+IAMAuditorScanStale    | active | {alertname, job=iam_auditor_scan, severity=critical}
+```
+Both namespaces' real routing confirmed end-to-end.
+
+### Built and verified live: cross-project correlation dashboard
+
+**Data layer**: `terraform/shared_lake_export.tf` gained a sibling
+`aws_glue_catalog_table.iam_auditor_findings` for P4's existing
+`source=iam-auditor/...` S3 prefix. Deliberately a different row shape
+from `mcig_governance_findings` — documented in the `.tf` file itself,
+not left as an unexplained inconsistency: this project's own export is
+JSON Lines (one finding per line); `iam-auditor-ai`'s `ship_to_s3()`
+writes one JSON object per scan run with `findings` as a nested array
+(confirmed by reading a real report file). Not changed to match —
+reusing the existing format was the explicit brief. Querying at
+finding-granularity requires `CROSS JOIN UNNEST(findings)`.
+
+Applied with `terraform apply -target=aws_glue_catalog_table.iam_auditor_findings`
+(scoped away from an unrelated pre-existing required variable,
+`alert_email`, that belongs to `sns_log_review.tf` and has nothing to do
+with this table): `Apply complete! Resources: 1 added, 0 changed, 0 destroyed.`
+
+**A real data anomaly found and explained, not hidden**: the first test
+query returned `NULL` for `severity`/`findingtype` on older P4 records.
+Traced to a real cause, not a schema bug: `iam-auditor-ai`'s commit
+`b5f3f32` (2026-08-10) is when `Severity` computation was *first added*
+to `risk_scorer.py` at all ("risk_scorer.py never actually computed this
+despite the dashboard schema... treating it as a stored field") —
+records from before that date genuinely don't have the field. Confirmed
+by reading a real pre-fix report file directly, and confirmed the
+most-recent (post-fix) partition is correctly typed
+(`severity=CRITICAL`, `findingtype=policy`, etc.).
+
+**The correlation query itself, run for real**: joins
+`mcig_governance_findings` against P4's credential findings (matching on
+`identity` as a substring of P4's `PolicyName`, since
+`score_credentials()` embeds the username there —
+`f'IAM User: {username} (credential hygiene)'` — rather than in a clean
+separate column). Real execution, **zero rows** — exactly the documented
+known limitation, not an error:
+```
+columns: [mig_identity, mig_finding_type, p4_job_id, p4_scan_time, p4_policy_name, p4_severity]
+row count: 0
+```
+Confirmed why, live: `aws iam list-users` shows MIG's flagged lab
+identities (`admin-user`, `guest-eve`, `guest-svc`, `guest-frank`) simply
+don't exist as real IAM users in the shared account; `orphan-drift-user`
+exists but has zero access keys (its inactive key was already deleted by
+MIG's own remediation testing — see the "First Successful End-to-End
+Remediation Run" entry earlier in this log); `DENYLIST_ENTRY_27` has a real active
+key but is this environment's own legitimate, actively-used operational
+credential, not a plausible finding for either tool. **The join
+capability is real and code-verified. No honest live-fired example
+exists yet.** Stated here plainly, not smoothed over.
+
+**Grafana**: added the official `grafana-athena-datasource` plugin
+(signed, no unsigned-plugin flag needed) to MIG's Grafana, with real AWS
+credentials provisioned via Grafana's native `$__env{}` secret-reference
+syntax — the committed `datasources-configmap.yaml` never contains the
+actual key material, only a reference; the real values live in a new
+Ansible-applied Secret (`mig-grafana-athena-aws-creds`), same
+never-committed posture as the admin password. Grafana's own
+`NetworkPolicy` needed a new HTTPS egress rule (same `ipBlock`-except-
+cluster-CIDRs pattern `grc-access-ai` already established for its own
+AWS egress, not invented here).
+
+Verified via Grafana's real backend query API (`/api/ds/query`), not
+just that the datasource is configured:
+```
+Panel 8 (Correlation):        HTTP 200, row count: 0   (the documented limitation, confirmed live)
+Panel 9 (Session/token, historical): HTTP 200, row count: 10, real rows returned
+```
+Both panel titles carry their caveats directly (not just in this doc):
+panel 8 is titled "...(KNOWN LIMITATION: no live-fired example yet)";
+panel 9 is titled "...— HISTORICAL SNAPSHOT (data through 2026-08-06, NOT
+live)".
+
+### Build friction, recorded plainly
+
+- The session/token correlation query initially returned many duplicate
+  rows. Root-caused, not just patched around: MIG's ledger has ~20
+  historical rows per identity (one per reconciliation run), so an
+  unaggregated join against `okta_siem_logs` multiplied every real Okta
+  event by every historical MIG row for that identity. Fixed with a
+  `SELECT DISTINCT` CTE on the MIG side. A second, smaller duplication
+  remained after that fix — traced to `okta_siem_logs` itself containing
+  genuine duplicate event deliveries (consistent with Kinesis Firehose's
+  at-least-once delivery semantics) — resolved with an outer
+  `SELECT DISTINCT` rather than treated as a MIG-side bug, since it isn't
+  one.
+- `terraform plan`/`apply` initially failed on `sns_log_review.tf`'s
+  `alert_email` variable, an unrelated pre-existing required variable
+  with no stored value anywhere (not in `.tfvars`, not in a `TF_VAR_*`
+  env var). Resolved correctly, not by fabricating a value for something
+  real: scoped the plan/apply to just the new resource with `-target`,
+  supplying `alert_email` only as an explicitly-unused placeholder
+  (Terraform resolves all variables to build the config graph regardless
+  of targeting, but `-target` guarantees that value is never actually
+  used to modify the SNS subscription resource).
+- A live `kubectl rollout restart` was required on both `mig`'s and
+  `iam-auditor`'s Prometheus Deployments after the ConfigMap change —
+  mounted ConfigMap updates don't get live-reloaded into an already-
+  running Prometheus process by kubelet alone.
+
+### Known gaps carried forward (not fixed this sub-wave, on purpose)
+
+1. Cross-project correlation has zero live-fired examples — real
+   capability, unverified in production (above).
+2. `okta_siem_logs` is a static historical snapshot (through
+   2026-08-06), not a live feed — P3's poller is confirmed stopped and
+   not being revived here (above).
+3. Alertmanager routing is now live for both namespaces, but no actual
+   notification receiver (email/Slack/etc.) was configured on the shared
+   Alertmanager itself — that's the Alertmanager's own config, owned by
+   whichever project (`keycloak-iam-lab`) set it up, out of scope to
+   change here. Alerts route correctly and are visible via Alertmanager's
+   own API; whether anything downstream of Alertmanager notifies a human
+   was not investigated.
