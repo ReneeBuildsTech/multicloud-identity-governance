@@ -87,12 +87,17 @@ full story.
   `k8s/rbac_audit.sh`). No point creating dedicated ServiceAccounts for
   workloads that structurally can't and shouldn't reach the API at all.
 
-- **Alerting rules loaded, not routed.** `prometheus/rules-configmap.yaml`
-  has no `alerting: alertmanagers:` block. Per CLAUDE.md's staged ITDR
-  Wave plan, Alertmanager routing (including any cross-project
-  consistency with `iam-auditor-ai`) is Sub-wave 3 scope, not this
-  Foundation sub-wave. Firing/pending state is still visible via
-  Prometheus's own `/alerts` API.
+- **Alerting rules loaded and routed to a shared Alertmanager**
+  (`keycloak` namespace, same cluster) — built in Sub-wave 3.
+  `prometheus/configmap.yaml`'s `alerting: alertmanagers:` block points
+  at `alertmanager.keycloak.svc.cluster.local:9093`, with a matching
+  egress `NetworkPolicy` rule; the shared Alertmanager's own ingress
+  rules were updated to allow both this namespace and `iam-auditor-ai`'s.
+  `MIGReconciliationStale` was confirmed transitioning `pending` →
+  `firing` and showing `active` in that shared Alertmanager's own
+  `/api/v2/alerts`, in the same verification pass that confirmed
+  `iam-auditor-ai`'s `IAMAuditorScanStale`. Full story in
+  `ITDR_WAVE_BUILD_LOG.md`.
 
 - **Grafana datasource as a ConfigMap, not a Secret** (deviates from
   `grc-p1`'s pattern). MIG's Grafana has exactly one datasource
