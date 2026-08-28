@@ -21,15 +21,18 @@ future, unprioritized add-on, not part of the core project.
 - If a claim can't be verified live, say so explicitly rather than
   presenting it as confirmed
 
-## Current initiative: ITDR Wave
+## Current initiative: ITDR Wave — COMPLETE
 Platform-wide Observability & Response enhancement spanning this repo and
-`iam-auditor-ai` (P4). Full scope tracked outside this repo; ask before
-assuming scope — do not invent scope items.
+`iam-auditor-ai` (P4). All 5 sub-waves closed; see `ADR-010-platform-wide-observability.md`
+for the wave's closing narrative and `ADR-009-verification-methodology.md`
+for the verification discipline applied throughout. Named gaps were
+carried forward on purpose (not hidden) — see ADR-010's Consequences
+section — so "complete" means the scoped work closed, not that every
+adjacent gap was fixed.
 
 Branch: `feature/observability-hardening`
 
-Sub-wave sequence (do not jump ahead — confirm current sub-wave before
-starting work):
+Sub-wave sequence (all closed, kept here as a historical record):
 1. Foundation — Grafana/Prometheus, Ansible-as-code provisioning,
    NetworkPolicy, ServiceAccount/RBAC audit
 2. Detection & findings — 4th Azure-RBAC finding type, detection-latency
