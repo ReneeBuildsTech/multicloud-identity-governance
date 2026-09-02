@@ -10,6 +10,10 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOG_DIR="${PROJECT_DIR}/logs/sessions"
 VENV_ACTIVATE="${PROJECT_DIR}/venv/bin/activate"
 
+# shellcheck disable=SC1091
+[ -f "${PROJECT_DIR}/.env" ] && set -a && source "${PROJECT_DIR}/.env" && set +a
+[ -z "${AWS_ACCOUNT_ID:-}" ] && echo "[FAIL] AWS_ACCOUNT_ID not set — check .env" && exit 1
+
 echo "=============================================="
 echo " SC300 Multicloud v2 — Session Startup"
 echo " $(date)"
@@ -45,8 +49,8 @@ echo "      [OK] venv active: $(which python3)"
 echo ""
 echo "[4/6] Verifying AWS auth..."
 CALLER=$(aws sts get-caller-identity --query 'Account' --output text 2>/dev/null || echo "FAILED")
-[ "$CALLER" != "123456789012" ] && echo "      [FAIL] AWS auth failed. Got: ${CALLER}" && exit 1
-echo "      [OK] AWS account: 123456789012 (DENYLIST_ENTRY_27)"
+[ "$CALLER" != "$AWS_ACCOUNT_ID" ] && echo "      [FAIL] AWS auth failed. Got: ${CALLER}" && exit 1
+echo "      [OK] AWS account: ${AWS_ACCOUNT_ID} (DENYLIST_ENTRY_27)"
 
 # 5. GCP auth
 echo ""
