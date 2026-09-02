@@ -1,6 +1,5 @@
 variable "hosting_project_id" {
-  description = "GCP project ID for hosting — this is reneebuilds-hosting-000000, NOT DENYLIST_ENTRY_28"
-  default     = "reneebuilds-hosting-000000"
+  description = "GCP project ID for hosting — a separate project from the lab/reconciliation-engine project (see ADR-005). Set in terraform.tfvars."
 }
 
 variable "region" {

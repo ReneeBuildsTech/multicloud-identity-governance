@@ -2,11 +2,12 @@ terraform {
   # S3 remote backend — state stored in shared data lake bucket
   # Consistent with the Phase 4.2 WIF Terraform pattern; state is
   # recoverable if the VM is lost
-  backend "s3" {
-    bucket = "org-siem-logs-123456789012"
-    key    = "mcig-terraform/gcp-hosting/terraform.tfstate"
-    region = "us-east-1"
-  }
+  #
+  # Backend blocks can't reference variables, so bucket/key/region come from
+  # a partial config file instead: `terraform init -backend-config=backend.hcl`
+  # (backend.hcl is gitignored — copy backend.hcl.example and fill in real
+  # values).
+  backend "s3" {}
 
   required_providers {
     google = {
