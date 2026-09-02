@@ -22,5 +22,21 @@ recordings/
 terraform/gcp-hosting/terraform.tfvars
 terraform/gcp-hosting/tfplan*
 terraform/gcp-hosting/.terraform/
+terraform/gcp-hosting/backend.hcl
 
+# Terraform sensitive/generated files (wif)
+terraform/wif/terraform.tfvars
+
+# Terraform sensitive/generated files (root: shared_lake_export, sns_log_review)
+terraform/terraform.tfvars
+
+scripts/.redact_local.sh
+*.local.md
+
+# Raw transcript extracts (source material for screenshots, not a project doc)
+docs/SUB_WAVE_4_RAW_EVIDENCE.md
+
+# Pre-rewrite commit hash mapping (reference material for the history rewrite,
+# not meant to ship — pins old hashes that shouldn't be advertised post-rewrite)
+docs/commit-map-20260902.txt
 
