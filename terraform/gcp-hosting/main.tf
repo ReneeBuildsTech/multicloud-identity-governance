@@ -33,6 +33,26 @@ provider "cloudflare" {
   api_token = var.cloudflare_api_token
 }
 
+# ── Cloudflare SSL/TLS mode ────────────────────────────────────────────────────
+# GCS custom-domain static website hosting has no native HTTPS support of its
+# own for custom (non-Google) domains. "Full" mode resolves this without any
+# encryption tradeoff: Cloudflare terminates HTTPS at the edge with its own
+# certificate for the client-facing leg, and — because "Full" (unlike "Full
+# Strict") validates only that the origin presents *a* valid certificate, not
+# that it matches the requested hostname — the Cloudflare→GCS backend hop is
+# also encrypted, using GCS's own valid certificate for its multi-tenant
+# storage.googleapis.com endpoint. Genuinely end-to-end encrypted, no
+# risk-acceptance tradeoff needed. (An earlier draft of this resource used
+# "flexible," based on an incorrect assumption that GCS had no certificate to
+# negotiate on that hop at all — corrected after live testing showed "full"
+# working correctly.)
+resource "cloudflare_zone_settings_override" "ssl_mode" {
+  zone_id = var.cloudflare_zone_id
+  settings {
+    ssl = "full"
+  }
+}
+
 # ── Standard resource labels — applied to every taggable resource below ───────
 locals {
   standard_labels = {
@@ -159,8 +179,11 @@ resource "cloudflare_record" "site_cname" {
   name    = var.domain_name
   content = "c.storage.googleapis.com"
   type    = "CNAME"
-  ttl     = 300
-  proxied = false
+  ttl     = 1
+  # proxied = true: required both for HTTPS on this custom domain (GCS has
+  # none natively) and to make the security-headers ruleset reachable.
+  # See ssl_mode resource above for the full rationale/tradeoff.
+  proxied = true
 }
 
 # www subdomain CNAME
@@ -169,8 +192,8 @@ resource "cloudflare_record" "www_cname" {
   name    = "www"
   content = "c.storage.googleapis.com"
   type    = "CNAME"
-  ttl     = 300
-  proxied = false
+  ttl     = 1
+  proxied = true
 }
 
 # ── Cloudflare security headers ────────────────────────────────────────────────
@@ -189,7 +212,7 @@ resource "cloudflare_ruleset" "security_headers" {
       headers {
         name      = "Content-Security-Policy"
         operation = "set"
-        value     = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
+        value     = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' https://static.cloudflareinsights.com"
       }
       headers {
         name      = "Strict-Transport-Security"
