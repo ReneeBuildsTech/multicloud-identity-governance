@@ -13,9 +13,11 @@ import sys
 import time
 from datetime import datetime, timezone
 
+from scripts.config import config
+
 ATHENA_DATABASE = "mcig_findings_db"
 ATHENA_WORKGROUP = "primary"
-ATHENA_OUTPUT = "s3://mcig-athena-results-123456789012/"
+ATHENA_OUTPUT = f"s3://{config.athena_results_bucket}/"
 AWS_REGION = "us-east-1"
 
 SITE_REPO_DIR = "/home/user/site-content-actual"
