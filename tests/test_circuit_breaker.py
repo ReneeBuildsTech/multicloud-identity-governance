@@ -75,3 +75,11 @@ def test_alert_only_findings_fire_regardless_of_breaker_state(mocked_engine):
 
     assert summary["circuit_breaker_tripped"] is True
     assert summary["alerted"] == 2
+
+
+def test_identity_map_drift_is_alert_only(mocked_engine):
+    findings = [make_finding("drift-1", "IDENTITY_MAP_DRIFT", "user-x", detail={"drift_type": "STALE_MAPPING"})]
+    summary = mocked_engine.remediate(findings, "test-run-ts")
+
+    assert summary["alerted"] == 1
+    assert summary["auto_remediated"] == 0
