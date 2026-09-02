@@ -8,7 +8,7 @@ terraform {
 }
 
 provider "google" {
-  project = "DENYLIST_ENTRY_28"
+  project = var.gcp_project_id
 }
 
 resource "google_iam_workload_identity_pool" "mcig_pool" {
@@ -23,7 +23,7 @@ resource "google_iam_workload_identity_pool_provider" "mcig_aws_provider" {
   display_name                       = "MCIG AWS Provider"
 
   aws {
-    account_id = "123456789012"
+    account_id = var.aws_account_id
   }
 
   attribute_mapping = {

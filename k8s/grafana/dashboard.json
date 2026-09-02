@@ -1,0 +1,208 @@
+{
+  "title": "MIG - Reconciliation Observability",
+  "uid": "mig-observability",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "time": { "from": "now-7d", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Time Since Last Successful Reconciliation",
+      "description": "time() - mig_reconciliation_last_success_timestamp_seconds. This Gauge is the primary staleness signal, deliberately not a Counter's rate()/increase() - every metric here arrives via Pushgateway from a fresh host-side process each run (see scripts/metrics.py), and push_to_gateway() replaces the job's metric group wholesale rather than accumulating. A Gauge read directly is unaffected by that; a Counter's rate() is not (see k8s/prometheus/rules-configmap.yaml).",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - mig_reconciliation_last_success_timestamp_seconds"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 43200 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Most Recent Run's Dead-Letter Alert Count",
+      "description": "mig_deadletter_alerts_total, incremented in alerting.py::_write_deadletter - the single chokepoint for every failed SNS publish across the whole pipeline. Reflects only the most recent run's push (see panel 1's note on Pushgateway replace semantics), not a cumulative lifetime count.",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mig_deadletter_alerts_total"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Pushgateway Scrape Target Health",
+      "description": "Prometheus's own up{} metric for the mig_pushgateway scrape job - genuine Prometheus-native health, not something pushed, so none of the replace-semantics caveats above apply to this one.",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"mig_pushgateway\"}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          },
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "DOWN" }, "1": { "text": "UP" } } }
+          ]
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Reconciliation Run Duration (p95, per run)",
+      "description": "histogram_quantile over the raw (non-rate) mig_reconciliation_duration_seconds_bucket. Deliberately not wrapped in rate() - each push is one run's single observation, so this renders as a step function that changes value once per run and stays flat between runs, which is the correct shape for a Pushgateway-sourced histogram (see rules-configmap.yaml's note).",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum(mig_reconciliation_duration_seconds_bucket) by (le))",
+          "legendFormat": "p95 duration"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 5,
+      "title": "Findings by Type (most recent run)",
+      "description": "mig_findings_total by finding_type - a per-run snapshot (Pushgateway replace semantics again), not a running total across every run this ledger has ever recorded. For full history, query the ledger/S3 export directly, not this panel.",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mig_findings_total",
+          "legendFormat": "{{finding_type}}"
+        }
+      ],
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "bars" } } }
+    },
+    {
+      "id": 6,
+      "title": "Remediation Actions by Outcome (most recent run)",
+      "description": "mig_remediation_actions_total{finding_type, outcome} from remediate.py's own separate push (job=mig_remediate) - outcome is one of auto_remediated / alert_only / circuit_breaker_tripped, matching ADR-007's vocabulary. Per-run snapshot, same replace-semantics caveat as panel 5.",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mig_remediation_actions_total",
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "custom": { "drawStyle": "bars", "stacking": { "mode": "normal" } } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "circuit_breaker_tripped" }, "properties": [{ "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "auto_remediated" }, "properties": [{ "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "alert_only" }, "properties": [{ "id": "color", "value": { "fixedColor": "orange", "mode": "fixed" } }] }
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "title": "Reconciliation Run Outcome (most recent run)",
+      "description": "mig_reconciliation_runs_total{status} - whichever status label this run's process incremented (success or failure; the other label is simply absent from that push, not zero, since a fresh process only ever touches one of the two).",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mig_reconciliation_runs_total",
+          "legendFormat": "{{status}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "custom": { "drawStyle": "bars" } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "success" }, "properties": [{ "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "failure" }, "properties": [{ "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } }] }
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "title": "Cross-Project Correlation: MIG + P4 Same-Identity Findings (KNOWN LIMITATION: no live-fired example yet)",
+      "description": "ITDR Wave Sub-wave 3. Joins mcig_governance_findings against iam-auditor-ai's iam_auditor_findings (CROSS JOIN UNNEST(findings), since P4's export is one JSON object per scan run with findings as a nested array — a documented shape difference from this table's one-row-per-finding JSONL export, not an inconsistency; see terraform/shared_lake_export.tf). The join capability is real and tested (this exact query runs successfully against real Athena data), but as of this build it returns zero rows in production: MIG's flagged lab identities (guest-eve, guest-frank, admin-user, orphan-svc) don't correspond to real remaining AWS IAM users in the shared account, and the one identity that does exist (orphan-drift-user) had its inactive key already deleted by MIG's own prior remediation testing before P4 ever scanned it. This panel is genuinely wired and will show real correlated rows the moment both tools flag the same live identity — it has just never happened yet. See ITDR_WAVE_BUILD_LOG.md.",
+      "type": "table",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 22 },
+      "datasource": { "type": "grafana-athena-datasource", "uid": "athena-okta-siem" },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSQL": "WITH mig_creds AS (SELECT DISTINCT identity, finding_type FROM mcig_governance_findings) SELECT m.identity AS mig_identity, m.finding_type AS mig_finding_type, p.job_id AS p4_job_id, p.scan_time AS p4_scan_time, f.policyname AS p4_policy_name, f.severity AS p4_severity FROM mig_creds m CROSS JOIN iam_auditor_findings p CROSS JOIN UNNEST(p.findings) AS t(f) WHERE f.findingtype = 'credential' AND strpos(f.policyname, m.identity) > 0",
+          "connectionArgs": {
+            "catalog": "AwsDataCatalog",
+            "database": "okta_siem_db",
+            "region": "us-east-1",
+            "resultReuseEnabled": false
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Session/Token Activity for MIG-Flagged Identities — HISTORICAL SNAPSHOT (data through 2026-08-06, NOT live)",
+      "description": "ITDR Wave Sub-wave 3. Reuses project-3-okta-siem-stage2's existing okta_siem_logs table (45,337 real Okta System Log events) — not a new Okta integration inside MIG, per explicit decision. CONFIRMED STOPPED, not just quiet: no poller Lambda exists in the account, no scheduled EventBridge rule exists that could invoke one, and the DynamoDB cursor (okta-siem-cursor) is frozen at the exact same timestamp as this table's most recent row (2026-08-06T19:09:40.648Z). This is real historical data — genuine session starts, MFA verifications, token grants, cross-referenced with MIG's own flagged identities — but it will not reflect anything that happened after that date. Reviving P3's poller is explicitly out of scope for this sub-wave (P3's own maintenance). See ITDR_WAVE_BUILD_LOG.md.",
+      "type": "table",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 30 },
+      "datasource": { "type": "grafana-athena-datasource", "uid": "athena-okta-siem" },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSQL": "WITH mig_identities AS (SELECT DISTINCT identity, finding_type, okta_username FROM mcig_governance_findings WHERE okta_username IS NOT NULL AND okta_username != '') SELECT DISTINCT m.identity AS mig_identity, m.finding_type AS mig_finding_type, o.eventtype AS okta_event_type, o.outcome.result AS okta_outcome, o.client.ipaddress AS okta_source_ip, o.published AS okta_event_time FROM mig_identities m JOIN okta_siem_logs o ON m.okta_username = o.actor.alternateid WHERE o.eventtype IN ('user.session.start', 'user.session.clear', 'user.session.access_admin_app', 'user.authentication.sso', 'user.authentication.auth_via_mfa', 'user.authentication.verify', 'app.oauth2.token.grant.access_token', 'app.oauth2.token.grant.refresh_token', 'system.api_token.create', 'system.api_token.revoke', 'security.protected_action.attempt') ORDER BY o.published DESC LIMIT 25",
+          "connectionArgs": {
+            "catalog": "AwsDataCatalog",
+            "database": "okta_siem_db",
+            "region": "us-east-1",
+            "resultReuseEnabled": false
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -42,6 +42,7 @@ pyasn1==0.6.4
 pyasn1_modules==0.4.2
 pycparser==3.0
 pycryptodome==3.23.0
+prometheus_client==0.26.0
 pydash==8.0.6
 PyJWT==2.13.0
 python-dateutil==2.9.0.post0

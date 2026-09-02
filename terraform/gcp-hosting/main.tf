@@ -2,11 +2,12 @@ terraform {
   # S3 remote backend — state stored in shared data lake bucket
   # Consistent with the Phase 4.2 WIF Terraform pattern; state is
   # recoverable if the VM is lost
-  backend "s3" {
-    bucket = "org-siem-logs-123456789012"
-    key    = "mcig-terraform/gcp-hosting/terraform.tfstate"
-    region = "us-east-1"
-  }
+  #
+  # Backend blocks can't reference variables, so bucket/key/region come from
+  # a partial config file instead: `terraform init -backend-config=backend.hcl`
+  # (backend.hcl is gitignored — copy backend.hcl.example and fill in real
+  # values).
+  backend "s3" {}
 
   required_providers {
     google = {
@@ -30,6 +31,26 @@ provider "google" {
 # Retrieved from AWS Secrets Manager in the pre-Terraform setup block below
 provider "cloudflare" {
   api_token = var.cloudflare_api_token
+}
+
+# ── Cloudflare SSL/TLS mode ────────────────────────────────────────────────────
+# GCS custom-domain static website hosting has no native HTTPS support of its
+# own for custom (non-Google) domains. "Full" mode resolves this without any
+# encryption tradeoff: Cloudflare terminates HTTPS at the edge with its own
+# certificate for the client-facing leg, and — because "Full" (unlike "Full
+# Strict") validates only that the origin presents *a* valid certificate, not
+# that it matches the requested hostname — the Cloudflare→GCS backend hop is
+# also encrypted, using GCS's own valid certificate for its multi-tenant
+# storage.googleapis.com endpoint. Genuinely end-to-end encrypted, no
+# risk-acceptance tradeoff needed. (An earlier draft of this resource used
+# "flexible," based on an incorrect assumption that GCS had no certificate to
+# negotiate on that hop at all — corrected after live testing showed "full"
+# working correctly.)
+resource "cloudflare_zone_settings_override" "ssl_mode" {
+  zone_id = var.cloudflare_zone_id
+  settings {
+    ssl = "full"
+  }
 }
 
 # ── Standard resource labels — applied to every taggable resource below ───────
@@ -150,16 +171,21 @@ resource "google_storage_bucket_iam_member" "deploy_write" {
 }
 
 # ── Cloudflare DNS ─────────────────────────────────────────────────────────────
-# proxied = false (DNS-only / grey cloud) — required for GCS website hosting;
-# Cloudflare proxy would intercept SSL and break GCS certificate validation
+# proxied = true (orange cloud) on both records below — required for the
+# ssl_mode "full" setting above to take effect and for the security-headers
+# ruleset to be reachable. See ssl_mode's comment for why this is safe:
+# the Cloudflare→GCS hop stays encrypted via GCS's own certificate.
 
 resource "cloudflare_record" "site_cname" {
   zone_id = var.cloudflare_zone_id
   name    = var.domain_name
   content = "c.storage.googleapis.com"
   type    = "CNAME"
-  ttl     = 300
-  proxied = false
+  ttl     = 1
+  # proxied = true: required both for HTTPS on this custom domain (GCS has
+  # none natively) and to make the security-headers ruleset reachable.
+  # See ssl_mode resource above for the full rationale/tradeoff.
+  proxied = true
 }
 
 # www subdomain CNAME
@@ -168,8 +194,8 @@ resource "cloudflare_record" "www_cname" {
   name    = "www"
   content = "c.storage.googleapis.com"
   type    = "CNAME"
-  ttl     = 300
-  proxied = false
+  ttl     = 1
+  proxied = true
 }
 
 # ── Cloudflare security headers ────────────────────────────────────────────────
@@ -188,7 +214,7 @@ resource "cloudflare_ruleset" "security_headers" {
       headers {
         name      = "Content-Security-Policy"
         operation = "set"
-        value     = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
+        value     = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' https://static.cloudflareinsights.com"
       }
       headers {
         name      = "Strict-Transport-Security"

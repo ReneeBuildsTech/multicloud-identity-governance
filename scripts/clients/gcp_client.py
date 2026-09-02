@@ -9,6 +9,7 @@ import json
 import tempfile
 import os
 from google.cloud import asset_v1
+from google.cloud import iam_admin_v1
 import google.auth
 
 class GCPClient:
@@ -30,6 +31,15 @@ class GCPClient:
             os.unlink(tmp_path)
 
         self.asset_client = asset_v1.AssetServiceClient(credentials=credentials)
+        # ITDR Wave Sub-wave 4 (NHI governance): the direct IAM Admin API,
+        # not Cloud Asset Inventory — asset_v1's SearchAllResources for
+        # asset_type "iam.googleapis.com/ServiceAccount" was tried first
+        # and found unworkable during this build (consistently timed out;
+        # the direct API is what actually works — see
+        # ITDR_WAVE_BUILD_LOG.md for the full investigation, including a
+        # real IAM permission gap this uncovered on the reconciliation
+        # engine's own service account).
+        self.iam_client = iam_admin_v1.IAMClient(credentials=credentials)
 
     def get_service_accounts_with_keys(self) -> dict:
         """
@@ -57,3 +67,24 @@ class GCPClient:
             })
 
         return result
+
+    def list_service_accounts(self) -> set[str]:
+        """
+        Returns the set of live service account emails in the project, via
+        the IAM Admin API (iam.googleapis.com), for the UNGOVERNED_SERVICE_ACCOUNT
+        check (ITDR Wave Sub-wave 4) — mirrors okta_client.py's
+        get_valid_usernames() shape (a live source-of-truth set), same
+        pattern check_identity_map_drift() already uses for Okta.
+
+        Requires roles/iam.securityReviewer (or equivalent
+        iam.serviceAccounts.list) on the calling identity —
+        roles/cloudasset.viewer alone (this project's only prior grant)
+        does not cover this API surface. Confirmed the hard way during
+        this build: the reconciliation engine's own service account
+        (DENYLIST_ENTRY_29) initially lacked this permission entirely — see
+        ITDR_WAVE_BUILD_LOG.md.
+        """
+        request = iam_admin_v1.ListServiceAccountsRequest(
+            name=f"projects/{self.project_id}"
+        )
+        return {sa.email for sa in self.iam_client.list_service_accounts(request=request)}

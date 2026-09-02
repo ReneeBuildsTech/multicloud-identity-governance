@@ -14,10 +14,19 @@ class Config:
     def __init__(self):
         # Non-secret environment values
         self.aws_region = os.environ["AWS_REGION"]
+        self.aws_account_id = os.environ["AWS_ACCOUNT_ID"]
         self.s3_data_lake_bucket = os.environ["S3_DATA_LAKE_BUCKET"]
         self.sns_topic_arn = os.environ["SNS_TOPIC_ARN"]
         self.circuit_breaker_threshold = os.environ["CIRCUIT_BREAKER_THRESHOLD"]
         self.circuit_breaker_sns_topic_arn = os.environ["CIRCUIT_BREAKER_SNS_TOPIC_ARN"]
+        self.log_review_sns_topic_arn = os.environ["LOG_REVIEW_SNS_TOPIC_ARN"]
+        self.log_review_recurrence_threshold = os.environ.get("LOG_REVIEW_RECURRENCE_THRESHOLD", "3")
+        self.log_review_volume_multiplier = os.environ.get("LOG_REVIEW_VOLUME_MULTIPLIER", "2.0")
+        self.log_review_lookback_runs = os.environ.get("LOG_REVIEW_LOOKBACK_RUNS", "20")
+
+        # --- Shared cross-project data lake export (ADR-008) ---
+        self.shared_export_enabled = os.environ.get("SHARED_EXPORT_ENABLED", "true").lower() == "true"
+        self.shared_data_lake_bucket = os.environ.get("SHARED_DATA_LAKE_BUCKET", "")
         self.heartbeat_max_hours = os.environ["HEARTBEAT_MAX_HOURS"]
         self.heartbeat_sns_topic_arn = os.environ["HEARTBEAT_SNS_TOPIC_ARN"]
         self.glue_database = os.environ["GLUE_DATABASE"]

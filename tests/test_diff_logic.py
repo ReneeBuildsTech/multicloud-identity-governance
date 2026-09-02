@@ -79,6 +79,28 @@ def test_inactive_credential_detected_when_key_exists(identity_map):
     assert inactive[0]["identity"] == "user-a"
 
 
+def test_inactive_credential_carries_last_used_date_as_occurrence_proxy(identity_map):
+    # ITDR Wave Sub-wave 2: ledger.py has no real occurrence timestamp,
+    # only a detection/write one — access_key_1_last_used_date is the best
+    # available real proxy for this one finding type (see aws_client.py's
+    # get_findings_data() docstring and ITDR_WAVE_BUILD_LOG.md).
+    findings = run_diff(
+        okta_valid_usernames={"usera@example.com"},
+        aws_findings_data={
+            "usera": {
+                "mfa_active": True,
+                "access_key_1_active": False,
+                "has_any_key": True,
+                "access_key_1_last_used_date": "2026-05-01T00:00:00+00:00",
+            },
+        },
+        gcp_service_accounts_with_keys={},
+        identity_map=identity_map,
+    )
+    inactive = [f for f in findings if f["finding_type"] == "INACTIVE_CREDENTIAL"]
+    assert inactive[0]["detail"]["access_key_1_last_used_date"] == "2026-05-01T00:00:00+00:00"
+
+
 def test_gcp_sa_key_sprawl_via_fixture(identity_map, gcp_key_sprawl_data):
     findings = run_diff(
         okta_valid_usernames=set(),

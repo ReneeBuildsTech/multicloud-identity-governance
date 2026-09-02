@@ -1,0 +1,3 @@
+bucket = "your-shared-siem-bucket-name"
+key    = "mcig-terraform/gcp-hosting/terraform.tfstate"
+region = "us-east-1"

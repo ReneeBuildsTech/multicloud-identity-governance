@@ -71,3 +71,20 @@ subject to the circuit breaker threshold defined in ADR-007.
   dual-plane remediation or keep Okta-only with Entra ID as a
   manual-review-only plane like AWS/GCP currently are — not decided yet,
   revisit at that time
+
+## Revision Note (2026-08-25)
+
+**This ADR's "Okta deactivation is the sole automated remediation action"
+statement (above) is now stale against the real code, and was found stale
+during the ITDR Wave closing documentation pass, not corrected at the
+time it drifted.** `scripts/remediate.py`'s actual `AUTO_REMEDIATE_TYPES`
+contains only `{"INACTIVE_CREDENTIAL"}` (AWS access-key deletion);
+`ORPHANED_ACCOUNT` is in `ALERT_ONLY_TYPES` alongside `MISSING_MFA`,
+`GCP_SA_KEY_SPRAWL`, and `IDENTITY_MAP_DRIFT` — no Okta deactivation call
+exists anywhere in the current codebase. When or why this diverged from
+the decision above was not investigated as part of this pass; flagging
+the drift itself, not its cause. `README.md`'s Component Breakdown
+reflects the real code's remediation posture, not this ADR's original
+text — a future reader who opens this ADR directly rather than the
+README should not assume the Okta-deactivation behavior described above
+is still accurate.

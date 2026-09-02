@@ -16,6 +16,8 @@ import logging
 import os
 from datetime import datetime, timezone
 
+from scripts.metrics import record_deadletter_alert
+
 log = logging.getLogger("alerting")
 
 
@@ -40,6 +42,14 @@ def publish_with_deadletter(
 
 
 def _write_deadletter(topic_arn: str, subject: str, message: str, error: str, log_dir: str):
+    # Metrics are observability, not part of this function's contract — a
+    # bug here must never affect whether the dead-letter file itself gets
+    # written.
+    try:
+        record_deadletter_alert()
+    except Exception as metrics_err:
+        log.error(f"Metrics recording failed (non-fatal): {metrics_err}")
+
     os.makedirs(log_dir, exist_ok=True)
     deadletter_path = os.path.join(log_dir, "deadletter_alerts.jsonl")
     entry = {

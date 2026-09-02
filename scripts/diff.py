@@ -78,6 +78,15 @@ def run_diff(
                 "detail": {
                     "aws_iam_user": aws_username,
                     "access_key_1_last_rotated": info.get("access_key_1_last_rotated"),
+                    # Occurrence-time proxy for this finding type (ITDR
+                    # Wave Sub-wave 2) — last_rotated is creation/rotation
+                    # time, not when the key went inactive; last_used_date
+                    # is the closer real signal. ledger.py has no genuine
+                    # occurrence column, only a detection/write timestamp,
+                    # so this is threaded through explicitly rather than
+                    # left for the detection-latency metric to fall back
+                    # to first-detected-in-ledger for this one type too.
+                    "access_key_1_last_used_date": info.get("access_key_1_last_used_date"),
                 },
             })
 
@@ -164,6 +173,55 @@ def check_identity_map_drift(
                 "detail": {
                     "drift_type": "UNMAPPED_LIVE_USER",
                     "reason": "Live, valid Okta user has no entry in identity_map.json",
+                },
+            })
+
+    return findings
+
+
+def check_ungoverned_service_accounts(
+    live_gcp_service_accounts: set[str], identity_map: "IdentityMap"
+) -> list[dict]:
+    """
+    ITDR Wave Sub-wave 4 (NHI governance). Deliberately narrow scope, not
+    a general non-human-identity framework — see ITDR_WAVE_BUILD_LOG.md
+    for the investigation that led here and everything explicitly ruled
+    out (AWS IAM role governance, redefining ORPHANED_ACCOUNT for service
+    accounts, an MFA-equivalent for NHIs, extending INACTIVE_CREDENTIAL to
+    roles).
+
+    Reuses check_identity_map_drift()'s UNMAPPED_LIVE_USER pattern exactly
+    — live source of truth vs. static map, one direction only — pointed
+    at GCP service accounts instead of Okta users. Does NOT reuse
+    is_orphaned()/ORPHANED_ACCOUNT: that check's "no Okta presence = risk"
+    model doesn't generalize to service accounts, which have no Okta
+    presence by design, not as an anomaly (investigated and confirmed
+    before building this, not assumed).
+
+    UNGOVERNED_SERVICE_ACCOUNT: a live, real, enabled GCP service account
+    exists in the project but has no entry anywhere in identity_map.json.
+    This is the reconciliation engine's own blind spot made concrete —
+    its own service account, DENYLIST_ENTRY_29, was itself ungoverned by
+    this exact definition until this check existed to say so.
+    """
+    findings = []
+    all_identities = identity_map.all_identities()
+
+    mapped_gcp_identities = {
+        entry.get("gcp_identity")
+        for entry in all_identities.values()
+        if entry.get("gcp_identity")
+    }
+
+    for sa_email in live_gcp_service_accounts:
+        if sa_email not in mapped_gcp_identities:
+            findings.append({
+                "finding_id": _finding_id(sa_email, "UNGOVERNED_SERVICE_ACCOUNT"),
+                "finding_type": "UNGOVERNED_SERVICE_ACCOUNT",
+                "identity": sa_email,
+                "detail": {
+                    "gcp_identity": sa_email,
+                    "reason": "Live, enabled GCP service account has no entry in identity_map.json",
                 },
             })
 

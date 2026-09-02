@@ -23,6 +23,7 @@ from scripts.config import config
 from scripts.clients.aws_client import AWSClient
 from scripts.ledger import Ledger
 from scripts.alerting import publish_with_deadletter
+from scripts.metrics import record_remediation_action, push_metrics
 
 logging.basicConfig(
     level=logging.INFO,
@@ -32,6 +33,15 @@ log = logging.getLogger("remediate")
 
 AUTO_REMEDIATE_TYPES = {"INACTIVE_CREDENTIAL"}
 ALERT_ONLY_TYPES = {"MISSING_MFA", "ORPHANED_ACCOUNT", "GCP_SA_KEY_SPRAWL", "IDENTITY_MAP_DRIFT"}
+
+
+def _record_action_safely(finding_type: str, outcome: str) -> None:
+    # Metrics are observability, not part of remediate()'s contract — a bug
+    # here must never affect a real remediation/alert outcome.
+    try:
+        record_remediation_action(finding_type, outcome)
+    except Exception as metrics_err:
+        log.error(f"Metrics recording failed (non-fatal): {metrics_err}")
 
 
 class RemediationEngine:
@@ -91,6 +101,8 @@ class RemediationEngine:
                 ),
             )
             summary["circuit_breaker_tripped"] = True
+            for finding_type in {f["finding_type"] for f in auto_candidates}:
+                _record_action_safely(finding_type, "circuit_breaker_tripped")
         else:
             for finding in auto_candidates:
                 if finding["finding_type"] == "INACTIVE_CREDENTIAL":
@@ -98,6 +110,7 @@ class RemediationEngine:
                     if success:
                         ledger.mark_remediated(run_timestamp, finding["finding_id"])
                         summary["auto_remediated"] += 1
+                        _record_action_safely(finding["finding_type"], "auto_remediated")
 
         # --- Alert-only findings (always reported, breaker doesn't affect these) ---
         for finding in alert_candidates:
@@ -114,5 +127,11 @@ class RemediationEngine:
                 ),
             )
             summary["alerted"] += 1
+            _record_action_safely(finding["finding_type"], "alert_only")
+
+        try:
+            push_metrics("mig_remediate")
+        except Exception as metrics_err:
+            log.error(f"Metrics push failed (non-fatal): {metrics_err}")
 
         return summary

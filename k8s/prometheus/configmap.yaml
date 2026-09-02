@@ -1,0 +1,48 @@
+# MIG's real workload (reconcile.py, remediate.py) runs as host-side
+# systemd-timer-invoked processes on the same VM as this k3s node, not as
+# in-cluster pods — there is nothing to scrape directly. The single
+# scrape target is the Pushgateway (k8s/pushgateway/), which those host
+# processes push to after each run (see scripts/metrics.py). Static
+# target only, no kubernetes_sd_configs anywhere in this file — that's
+# the basis for the RBAC audit's finding that this Prometheus never needs
+# K8s API access (k8s/rbac_audit.sh).
+#
+# rule_files are mounted from prometheus-rules (rules-configmap.yaml) and
+# ARE evaluated here. ITDR Wave Sub-wave 3: now routed to the shared
+# Alertmanager already deployed in the keycloak namespace on this same
+# cluster (confirmed live before wiring to it — real pod, real Service,
+# port 9093 — not a new deployment) — same pattern grc-access-ai already
+# established for its own Prometheus. See k8s/prometheus/network-policy.yaml
+# for the egress rule this requires, and ITDR_WAVE_BUILD_LOG.md for the
+# live routing verification.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: mig
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 30s
+    rule_files:
+      - /etc/prometheus/rules/*.yml
+    alerting:
+      alertmanagers:
+        - static_configs:
+            - targets:
+                - alertmanager.keycloak.svc.cluster.local:9093
+    scrape_configs:
+      - job_name: mig_pushgateway
+        honor_labels: true # keep the `job` label scripts/metrics.py sets
+                            # (mig_reconcile / mig_remediate) instead of
+                            # Prometheus overwriting it with "mig_pushgateway"
+                            # — standard Pushgateway scrape config per the
+                            # Prometheus docs, same pattern this cluster's
+                            # other namespaces already use.
+        metrics_path: /metrics
+        scheme: http
+        static_configs:
+          - targets:
+              - pushgateway.mig.svc.cluster.local:9091
+            labels:
+              instance: pushgateway
