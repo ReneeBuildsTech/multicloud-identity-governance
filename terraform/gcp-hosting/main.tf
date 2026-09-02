@@ -171,8 +171,10 @@ resource "google_storage_bucket_iam_member" "deploy_write" {
 }
 
 # ── Cloudflare DNS ─────────────────────────────────────────────────────────────
-# proxied = false (DNS-only / grey cloud) — required for GCS website hosting;
-# Cloudflare proxy would intercept SSL and break GCS certificate validation
+# proxied = true (orange cloud) on both records below — required for the
+# ssl_mode "full" setting above to take effect and for the security-headers
+# ruleset to be reachable. See ssl_mode's comment for why this is safe:
+# the Cloudflare→GCS hop stays encrypted via GCS's own certificate.
 
 resource "cloudflare_record" "site_cname" {
   zone_id = var.cloudflare_zone_id
