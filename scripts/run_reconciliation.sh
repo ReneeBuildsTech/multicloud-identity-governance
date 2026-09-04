@@ -44,7 +44,7 @@ fi
 echo "Pre-flight checks passed. Starting reconciliation." | tee -a "$LOG_FILE"
 
 cd "$PROJECT_DIR"
-python3 -m scripts.reconcile 2>&1 | tee -a "$LOG_FILE"
+"${PROJECT_DIR}/venv/bin/python3" -m scripts.reconcile 2>&1 | tee -a "$LOG_FILE"
 
 EXIT_CODE=${PIPESTATUS[0]}
 echo "reconcile.py exited with code: $EXIT_CODE" | tee -a "$LOG_FILE"
