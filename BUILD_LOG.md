@@ -655,3 +655,61 @@ Recording two open items plainly rather than leaving them implicit:
    fails closed into `deadletter_alerts.jsonl` rather than crashing a run
    — but that fallback path is untested too. Both items need a live
    verification pass before this feature can be called done.
+
+## Reconciliation stall (2026-09-04) — trigger was fine, wrong interpreter
+
+`mcig-reconcile.timer` alerted `RECONCILIATION_STALLED` (>247h since last
+success, threshold 12h). Same session also diagnosed a paired
+`IAMAuditorScanStale` alert in `iam-auditor-ai` — worth noting the two
+looked like a shared/environmental cause (host reboot, dead credential)
+at first glance, but turned out to be two unrelated causes that just
+happened to surface together.
+
+Ruled out first: no reboot since 2026-08-17 (`journalctl --list-boots`,
+single continuous boot ID through the investigation date), and
+`loginctl show-user user -p Linger` confirmed `Linger=yes` — so the
+"systemd --user timer dies after logout without linger" hypothesis,
+the leading suspicion going in, doesn't apply here.
+
+`systemctl --user list-timers` showed `mcig-reconcile.timer` firing
+exactly on its 6h cadence the entire time — the trigger was never
+broken. `journalctl` showed every run since at least 2026-08-20 failing
+with `ModuleNotFoundError` — first `dotenv`, then (from ~08-23, right
+after the Sub-wave 1 Pushgateway-metrics commit landed) `prometheus_client`.
+Both packages were confirmed correctly installed in `venv/`, matching
+`requirements.txt` exactly — so the failure wasn't a missing dependency,
+it was the wrong interpreter. `scripts/run_reconciliation.sh` invoked
+the main reconcile step with bare `python3`; under `systemd --user`'s
+minimal `PATH` (no venv activation), that resolves to `/usr/bin/python3`,
+which has neither package. Reproduced directly:
+`env -i PATH=/usr/bin:... python3 -c "import prometheus_client"` raises
+the identical error. The fix pattern already existed two lines below in
+the same file (the status-page step correctly used
+`"${PROJECT_DIR}/venv/bin/python3"`) — the main invocation just never
+matched it. Bug had existed since the script's creation (`b6aed6f`,
+Phase 4.10); it only started erroring once code changes pulled in
+packages the bare system interpreter never had.
+
+Fixed in commit `363cfeb`: one-line change to use
+`"${PROJECT_DIR}/venv/bin/python3"` for the reconcile invocation too.
+Verified live, not just on a clean apply: manual `systemctl --user start
+mcig-reconcile.service` completed `status=0/SUCCESS` with no import
+errors; the next regularly-scheduled timer fire (18:00 EDT the same day)
+was confirmed independently, not just assumed from the manual trigger.
+
+`iam-auditor-ai`'s alert turned out to be a false "second occurrence" —
+it wasn't a new incident at all, just the same crontab-disabled gap from
+ITDR Sub-wave 1, still disabled, never actually re-enabled
+(`logs/cron.log`'s last entry: 2026-07-18). Closed by migrating it off
+cron onto a systemd user timer (`iam-auditor-scan.service`/`.timer`),
+matching MIG's own pattern, specifically because cron gave zero
+debugging signal for the original incident and systemd + journalctl is
+what let this session pin an exact root cause quickly for MIG's half.
+Full detail and live verification evidence in `iam-auditor-ai`'s own
+`ITDR_WAVE_BUILD_LOG.md` (commit `504b388`).
+
+Worth remembering: a timer firing on schedule doesn't mean the job is
+succeeding — `systemctl list-timers`'s "LAST" timestamp only tells you
+the trigger fired, not that the triggered service exited 0. Always check
+`systemctl status <service>` / `journalctl -u <service>` for the actual
+run outcome, not just the timer's own state.
