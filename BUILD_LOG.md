@@ -713,3 +713,66 @@ succeeding — `systemctl list-timers`'s "LAST" timestamp only tells you
 the trigger fired, not that the triggered service exited 0. Always check
 `systemctl status <service>` / `journalctl -u <service>` for the actual
 run outcome, not just the timer's own state.
+
+## Status-Page Publish Silently Failing Since 2026-08-10 — Same Shape as the Interpreter Bug
+
+Discovered while re-verifying the `ModuleNotFoundError` fix above: the
+same 2026-09-05 run that confirmed reconciliation itself was healthy
+again also showed `generate_status.py`'s publish step failing with a
+`git push` rejection (`! [rejected] main -> main (fetch first)`).
+Non-fatal by design — `run_reconciliation.sh` treats status-page
+publish as best-effort and logs a WARNING rather than failing the run
+— which is exactly why it went unnoticed for weeks instead of paging
+anyone. Same failure shape as the interpreter bug above: a real defect
+hiding behind a health signal (there, the timer firing; here, the
+reconciliation service's own exit code) that only tells you the outer
+layer is fine, not the thing you actually care about.
+
+Root cause: two independent local clones of the same GitHub repo exist
+on this host. `/home/user/ReneeBuildsTech.github.io` is used for
+manual portfolio-content edits (via Claude Code sessions) and stayed in
+sync with `origin/main`. `/home/user/site-content-actual` exists
+solely for `generate_status.py` to write `status.json` and auto-commit
++ push — and it never pulled after its initial clone. Every manual edit
+pushed from the other clone (5 commits, 2026-08-10 through 08-28: cert
+roadmap updates, project-card status, an `.gitleaks.toml` cleanup, a
+stale-CNAME/AWS-plan-doc removal) made `site-content-actual`'s base
+stale, so its own auto-commits (one per successful reconciliation run:
+08-10, 08-25, 09-04, 09-05) kept failing to push as non-fast-forwards.
+Diagnosed read-only first — `git fetch` + `git log HEAD..origin/main` /
+`git log origin/main..HEAD` plus `git merge-tree` (simulates a merge
+without touching the working tree) confirmed zero file-level overlap
+between the two sides (remote commits touched `about.html`,
+`index.html`, `infrastructure.html`, `projects.html`,
+`.gitleaks.toml`/`.gitleaksignore`, `CNAME`, `.gitignore`; local
+commits touched only `status.json`) — so this was a clean divergence,
+not a real conflict, and none of the local `status.json` snapshots were
+lost content (fully regenerable from `db/mcig_ledger.db` + Athena, not
+hand-authored).
+
+Resolved: `git pull --rebase origin main` in `site-content-actual`
+(zero conflicts, confirmed via `git status` and
+`git merge-base --is-ancestor origin/main HEAD` before pushing), then
+`git push origin main` — succeeded as a fast-forward
+(`c772661..3ab63f8`).
+
+Root-cause fix (`scripts/generate_status.py`): added
+`git -C SITE_REPO_DIR pull --rebase origin main` before the commit/push
+step, so this clone can no longer silently drift out of sync again.
+First attempt placed the pull *after* `status.json` was already written
+to disk, which made `git pull --rebase` fail outright
+(`cannot pull with rebase: You have unstaged changes`) — moved it to
+run *before* the file write instead. Verified live with two consecutive
+manual `systemctl --user start mcig-reconcile.service` runs: both
+pushed cleanly (`5516590..c8bc6a5` on the second, after confirming the
+first fix attempt's failure mode and correcting it), `git status`
+clean, `HEAD` matching `origin/main` after each.
+
+The repurposed-clone-as-dedicated-automation-directory pattern itself
+(a single-purpose clone with no human editing it) is fine — the actual
+gap was the missing sync step, not the existence of two clones.
+Considered pointing `generate_status.py` at the human-edited clone
+instead, but rejected it: that directory can have interactive Claude
+Code sessions active against it, and having a cron-triggered script
+commit/push into a working tree someone else might be mid-edit in is a
+worse failure mode than the one being fixed.

@@ -113,6 +113,13 @@ def main():
         ],
     }
 
+    # This clone exists only to publish status.json and can go stale
+    # relative to the separate clone used for manual site edits — synced
+    # once already (2026-09-05) after a non-fast-forward push failure went
+    # unnoticed since 2026-08-10. Must run before writing STATUS_FILE below:
+    # rebase refuses to run against unstaged changes. See BUILD_LOG.md.
+    subprocess.run(["git", "-C", SITE_REPO_DIR, "pull", "--rebase", "origin", "main"], check=True)
+
     with open(STATUS_FILE, "w") as f:
         json.dump(status, f, indent=2)
     print(f"Wrote {STATUS_FILE}")
