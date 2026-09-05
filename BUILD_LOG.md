@@ -776,3 +776,34 @@ instead, but rejected it: that directory can have interactive Claude
 Code sessions active against it, and having a cron-triggered script
 commit/push into a working tree someone else might be mid-edit in is a
 worse failure mode than the one being fixed.
+
+## mcig-heartbeat.service — Same Interpreter Bug, Caught Proactively This Time
+
+While auditing every reference to the old pre-rewrite directory path
+during the `-STALE-DO-NOT-USE` rename, found `mcig-heartbeat.service`'s
+`ExecStart` was still `/usr/bin/python3 -m scripts.heartbeat` — the bare
+system interpreter, same failure class as the `run_reconciliation.sh`
+bug (`363cfeb`/`df02815`): under `systemd --user`'s minimal `PATH`, that
+resolves to a Python with none of this project's dependencies.
+
+Hadn't bitten yet only by luck — `scripts/heartbeat.py` happens not to
+import anything venv-only (just `boto3`, stdlib, and this project's own
+`config`/`ledger` modules, all of which the bare interpreter can't
+actually resolve either, but hadn't been exercised in a way that
+surfaced it). Fixed proactively rather than waiting for it to fail
+silently the way the reconcile invocation did for weeks.
+
+Fix: `ExecStart` changed to
+`/home/user/multicloud-identity-governance-NEW/venv/bin/python3 -m scripts.heartbeat`
+— same venv-python convention as the reconcile fix. `systemctl --user
+daemon-reload` + `restart`, confirmed live: `status=0/SUCCESS`, and the
+service's own log output confirms a genuine functional run, not just a
+clean exit — `Last successful run: 2026-09-05T14:45:43.900196+00:00
+(0.2 hours ago)` correctly read off this clone's own ledger (`config.db_path`,
+itself only correct because of the `.env` `DB_PATH` fix made earlier
+during the rename cleanup), then `Heartbeat OK — reconciliation running
+on schedule`.
+
+Note: this fix lives entirely in `~/.config/systemd/user/mcig-heartbeat.service`,
+which is host configuration, not tracked in this repo — there is no
+corresponding code diff. This entry is the fix's only record.
