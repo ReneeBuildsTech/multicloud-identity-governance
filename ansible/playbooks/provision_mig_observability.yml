@@ -13,7 +13,7 @@
   hosts: mig_targets
   gather_facts: false
   vars:
-    project_dir: "{{ lookup('env', 'HOME') }}/multicloud-identity-governance"
+    project_dir: "{{ lookup('env', 'HOME') }}/multicloud-identity-governance-NEW"
 
   tasks:
     - name: Require grafana_admin_password to be supplied explicitly

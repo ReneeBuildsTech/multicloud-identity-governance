@@ -5,7 +5,7 @@ set -euo pipefail
 # reconcile.py, designed to run unattended via systemd timer (no
 # interactive session, no manually-exported env vars).
 
-PROJECT_DIR="/home/user/multicloud-identity-governance"
+PROJECT_DIR="/home/user/multicloud-identity-governance-NEW"
 LOG_FILE="${PROJECT_DIR}/logs/reconcile_$(date -u +%Y%m%d_%H%M%S).log"
 
 mkdir -p "${PROJECT_DIR}/logs"

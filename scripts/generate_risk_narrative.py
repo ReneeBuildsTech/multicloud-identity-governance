@@ -18,7 +18,7 @@ import os
 import sqlite3
 import sys
 
-LEDGER_PATH = "/home/user/multicloud-identity-governance/db/mcig_ledger.db"
+LEDGER_PATH = "/home/user/multicloud-identity-governance-NEW/db/mcig_ledger.db"
 BEDROCK_MODEL_ID = os.environ.get("MCIG_BEDROCK_MODEL_ID", "us.anthropic.claude-sonnet-4-5-20250929-v1:0")
 AWS_REGION = "us-east-1"
 

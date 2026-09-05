@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-PROJECT_DIR="/home/user/multicloud-identity-governance"
+PROJECT_DIR="/home/user/multicloud-identity-governance-NEW"
 RECORDINGS_DIR="${PROJECT_DIR}/recordings"
 mkdir -p "$RECORDINGS_DIR"
 NAME="${1:-}"
