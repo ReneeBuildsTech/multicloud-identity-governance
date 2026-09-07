@@ -1,7 +1,16 @@
 # ADR-008: Shared cross-project data lake export
 
 **Date:** 2026-08-04
-**Status:** Accepted
+**Status:** Accepted — see naming note below
+
+> **Naming note (2026-09-07):** The companion project referenced throughout
+> this document as `project-3-okta-siem-stage2` was renamed to
+> `okta-aws-siem-stage2`, matching its Stage 1 sibling's naming
+> (`okta-aws-siem`). Nothing about this ADR's decision, the shared bucket
+> (`org-siem-logs`), or the Glue catalog (`okta_siem_db`) changed — only the
+> producer repo's name. References to the old name below are preserved as
+> originally written, consistent with how this repo handles other settled
+> ADRs (see ADR-001's revision note for the same pattern).
 
 ## Context
 

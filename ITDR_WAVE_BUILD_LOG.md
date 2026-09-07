@@ -198,7 +198,7 @@ effect), but real, minor drift worth closing eventually.
 - **Session/token signal**: Okta's System Log API is live and reachable
   (`GET /api/v1/logs → HTTP 200`) with credentials already configured for
   MIG, unlike Azure. Found that real infrastructure for this already
-  exists in `project-3-okta-siem-stage2` — a working `okta_siem_logs`
+  exists in `okta-aws-siem-stage2` — a working `okta_siem_logs`
   Glue table (45,337 real rows, real session/token event types) already
   successfully joined against MIG's findings once, documented in this
   file's own P3-correlation entry above.

@@ -1,6 +1,6 @@
 # ── Shared Cross-Project Data Lake Export (ADR-008) ────────────────────────────
 # Adds a new Glue table, okta_siem_db.mcig_governance_findings, to the
-# EXISTING shared catalog/bucket owned by project-3-okta-siem-stage2's
+# EXISTING shared catalog/bucket owned by okta-aws-siem-stage2's
 # terraform state — not this project's. We reference that bucket via a data
 # source (read-only lookup by name) rather than a resource, since we don't
 # own it and shouldn't manage its lifecycle from here. The Glue database

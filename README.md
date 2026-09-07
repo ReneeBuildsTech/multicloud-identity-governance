@@ -2,7 +2,7 @@
 
 > **Portfolio context:** Part of the [ReneeBuilds Identity & Compliance Platform](https://reneebuilds.com).
 > Paired with [iam-auditor-ai (P4)](https://github.com/ReneeBuildsTech/iam-auditor-ai) for the ITDR Wave — shared observability, shared Alertmanager routing, and a cross-project Athena correlation dashboard.
-> Exports findings into the same shared data lake consumed by [project-3-okta-siem-stage2 (P3)](https://github.com/ReneeBuildsTech/project-3-okta-siem-stage2).
+> Exports findings into the same shared data lake consumed by [okta-aws-siem-stage2 (P3)](https://github.com/ReneeBuildsTech/okta-aws-siem-stage2).
 
 ---
 
@@ -307,6 +307,6 @@ multicloud-identity-governance/
 | Project | Repo | Relationship |
 |---|---|---|
 | iam-auditor-ai (P4) | [ReneeBuildsTech/iam-auditor-ai](https://github.com/ReneeBuildsTech/iam-auditor-ai) | ITDR Wave peer — shared Alertmanager routing (`keycloak` namespace) and a cross-project Athena correlation dashboard (`mcig_governance_findings` ⋈ `iam_auditor_findings`, hosted in this repo's Grafana); zero live-fired correlation rows to date, a documented data-overlap gap in current lab data, not a defect |
-| project-3-okta-siem-stage2 (P3) | [ReneeBuildsTech/project-3-okta-siem-stage2](https://github.com/ReneeBuildsTech/project-3-okta-siem-stage2) | Owns the shared `org-siem-logs` S3 bucket and Glue catalog this repo exports into (`ADR-008`); also the source of the historical Okta session/token signal panel (data through 2026-08-06, confirmed stopped, not live) |
+| okta-aws-siem-stage2 (P3) | [ReneeBuildsTech/okta-aws-siem-stage2](https://github.com/ReneeBuildsTech/okta-aws-siem-stage2) | Owns the shared `org-siem-logs` S3 bucket and Glue catalog this repo exports into (`ADR-008`); also the source of the historical Okta session/token signal panel (data through 2026-08-06, confirmed stopped, not live) |
 
 - **Author:** [ReneeBuilds.com](https://reneebuilds.com)
