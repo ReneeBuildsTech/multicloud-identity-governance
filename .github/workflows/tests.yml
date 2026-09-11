@@ -21,11 +21,12 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install pytest python-dotenv boto3 requests google-cloud-asset google-auth
+          pip install -r requirements.txt pytest
 
       - name: Run test suite
         env:
           AWS_REGION: us-east-1
+          AWS_ACCOUNT_ID: "000000000000"
           S3_DATA_LAKE_BUCKET: dummy-bucket
           SNS_TOPIC_ARN: arn:aws:sns:us-east-1:000000000000:dummy-topic
           GLUE_DATABASE: dummy-db
@@ -39,5 +40,8 @@ jobs:
           GCP_SECRET_ARN: arn:aws:secretsmanager:us-east-1:000000000000:secret:dummy-gcp
           CIRCUIT_BREAKER_THRESHOLD: "5"
           CIRCUIT_BREAKER_SNS_TOPIC_ARN: arn:aws:sns:us-east-1:000000000000:dummy-breaker-topic
+          LOG_REVIEW_SNS_TOPIC_ARN: arn:aws:sns:us-east-1:000000000000:dummy-log-review-topic
+          HEARTBEAT_MAX_HOURS: "12"
+          HEARTBEAT_SNS_TOPIC_ARN: arn:aws:sns:us-east-1:000000000000:dummy-heartbeat-topic
         run: |
           python3 -m pytest tests/ -v
