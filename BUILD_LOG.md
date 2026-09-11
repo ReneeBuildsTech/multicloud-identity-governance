@@ -656,6 +656,131 @@ Recording two open items plainly rather than leaving them implicit:
    — but that fallback path is untested too. Both items need a live
    verification pass before this feature can be called done.
 
+## Cross-Project Athena Correlation — Root Cause Found and Fixed (P3-Side)
+
+The zero-row join between `mcig_governance_findings` and P3's
+`okta_siem_logs` (blocked at Handoff v6 §0) traced to a schema gap in
+P3's own Glue table, not anything in this project's export path.
+
+Real Okta System Log events carry the actor's identity in
+`actor.alternateId` — there is no `actor.login` field in Okta's actual
+schema. P3's `okta_siem_logs` table was defined with `actor struct<login,
+displayName>`, missing `alternateId` entirely. With
+`org.openx.data.jsonserde.JsonSerDe`, a declared struct field with no
+matching JSON key deserializes to `NULL` silently, rather than erroring —
+so `o.actor.login` returned `NULL` on every row, and the join predicate
+(`m.okta_username = o.actor.login`) could never match anything. Confirmed
+via `SHOW CREATE TABLE`, then via `SELECT actor ... LIMIT 5` showing
+`login: null` on every row even post-fix, alongside a correctly populated
+`alternateid`.
+
+This is a pre-existing gap in P3, unrelated to `s3_ingest.py`,
+`identity_map.json` resolution, or `shared_lake_export.tf`'s partition
+config — all of which were re-verified correct during this investigation
+and needed no changes. Confirms ADR-008's original caution about not
+overclaiming an established cross-project pattern: this was the first
+real query ever run against the join, and it surfaced a schema defect
+nobody had previously exercised.
+
+Fix applied in P3 (`project-3-okta-siem-stage2`, commit `8562493`... see
+that repo's own build log for the fix commit and full verification
+sequence). Confirmed via re-run: real joined rows returned, e.g.
+`frank-true` (`ORPHANED_ACCOUNT`, `IDENTITY_MAP_DRIFT`) correctly matched
+against real Okta event history (`user.session.start`,
+`user.mfa.factor.activate`, etc.).
+
+Recording: `mcig_p3_cross_project_correlation_debug.cast`. Screenshots:
+real `terraform apply` diff (1 changed), `actor` struct post-fix, join
+result set. Note: the recorded `terraform apply` correctly shows
+`0 changed` — the actual state-changing apply was run and screenshotted
+in an unrecorded verification pass immediately beforehand; the recording
+demonstrates the resulting idempotency, not the change itself.
+
+## GitHub Pages Never Actually Retired After the DNS Cutover
+
+The "DNS Cutover — GitHub Pages to GCP" entry above closed out the DNS
+side of the migration (A records removed, both CNAMEs pointed at GCS,
+proxied). It did not close out the *GitHub Pages deployment itself* —
+that gap sat unnoticed until a documentation-accuracy pass on
+`ReneeBuildsTech.github.io` (prompted by `docs/Projects_Repo_Audit_Brief.md`
+reading, correctly, like the site was still on GitHub Pages).
+
+Verified via `gh api repos/ReneeBuildsTech/ReneeBuildsTech.github.io/pages`:
+Pages was still fully enabled and `"status":"built"` for the same custom
+domain (`reneebuilds.com`/`www`), with its HTTPS cert stuck in
+`bad_authz` (permanently unable to renew, since DNS no longer points at
+GitHub's Pages IPs). The repo's default `reneebuildstech.github.io`
+fallback domain was still live and 301-redirecting to `reneebuilds.com`
+— Pages was actively building on every push to `main`, not dormant. The
+committed `CNAME` file is what kept it armed. Net effect: a full
+duplicate copy of the site has been sitting on GitHub's infrastructure
+this whole time, reachable only if Cloudflare's DNS/proxy ever changed
+— silently unreachable by current routing, not by anything structurally
+disabled.
+
+Cross-checked the live site is genuinely GCP-served (not just claimed):
+`curl` with a browser User-Agent against `https://reneebuilds.com`
+returns `x-goog-generation`/`x-goog-storage-class` headers and a
+Cloudflare `server` header — consistent with `infrastructure.html`'s
+description and with the GCS bucket + Cloudflare DNS resources in this
+repo's `terraform/gcp-hosting/main.tf`/`variables.tf`. That part of the
+migration was real and correct; only the Pages-side teardown was missed.
+
+Searched for any live reference to the raw `reneebuildstech.github.io`
+fallback URL (which will 404 instead of 301-redirecting once Pages is
+disabled) across all 10 locally-cloned portfolio repos — clean, only
+repo-identity references (git remotes, WIF config), no actual hyperlinks
+to it. Two acknowledged blind spots: the `gh` PAT in use at the time
+could only see 2 of the 10 GitHub repos (fine-grained token scoped to
+just `Sentinel` and `ReneeBuildsTech.github.io`), so 8 repos' *remote*
+state (as opposed to local clones) went unchecked; and no visibility
+into LinkedIn/resume/anything external. Proceeded anyway on explicit
+confirmation: LinkedIn isn't built out yet, and nothing in locally
+checked GitHub content links to the raw URL.
+
+Remediation in `ReneeBuildsTech.github.io`, commit `ba6ef47` (message
+amended to point back here): removed the `CNAME` file, and separately
+deleted `Portfolio Site Architecture AWS Deployment.md` — an unrelated
+stale planning doc for a different, never-implemented
+S3/CloudFront/Route53/WordPress-Elementor architecture that predated and
+was superseded by the actual GCP build (every checklist item in it was
+unchecked). Also reworded `docs/Projects_Repo_Audit_Brief.md`'s
+description of the site repo to stop reading as a current-hosting claim
+(that file is gitignored/local-only, so no commit needed there).
+
+Actually disabling Pages took three attempts. First, `DELETE
+/repos/.../pages` failed with `403 Resource not accessible by personal
+access token` — the fine-grained PAT had repo admin at the account
+level but was never granted the `Pages` repository permission
+specifically. Swapped in a new fine-grained PAT (Pages/Contents/Actions,
+read and write, all 10 portfolio repos, expiring 2027-01-15 — confirmed
+via the response's `Github-Authentication-Token-Expiration` header).
+Retried: still `403`, this time with `X-Accepted-Github-Permissions:
+pages=write,administration=write` in the response — the DELETE endpoint
+needs both permissions, not just `Pages`. Added `Administration: read
+and write` to the same PAT and retried again: past the permission wall,
+but now a `422 Deactivating GitHub pages for this repository is not
+allowed` — a GitHub-side restriction, specific to root `<user>.github.io`
+repos, that has nothing to do with token scope and can't be worked
+around via this API endpoint at all.
+
+Resolved manually: on the repo's own Settings → Pages (not
+`github.com/settings/pages`, which is the unrelated account-level
+custom-domain-verification page — a real dead end hit first), "Build and
+deployment" had Source = "Deploy from a branch" with Branch set to
+`main`; changing Branch to "None" is what actually disables it for this
+repo type. Confirmed via a fresh `GET /repos/.../pages`: clean `404`,
+meaning the Pages resource no longer exists at all — no `status` field
+to misread, no `https_certificate` block left over to worry about.
+`https://reneebuildstech.github.io/` now correctly 404s instead of
+301-redirecting; `https://reneebuilds.com` re-verified unaffected
+(`200`, still GCS). Commit `01acf59` pushed to `origin/main`.
+
+Worth remembering for next time a root `<user>.github.io` repo's Pages
+needs disabling: skip straight to the repo-level Branch dropdown — the
+DELETE API path doesn't work for this repo type regardless of token
+scope.
+
 ## Reconciliation stall (2026-09-04) — trigger was fine, wrong interpreter
 
 `mcig-reconcile.timer` alerted `RECONCILIATION_STALLED` (>247h since last
