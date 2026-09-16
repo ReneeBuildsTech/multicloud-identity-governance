@@ -40,3 +40,7 @@ docs/SUB_WAVE_4_RAW_EVIDENCE.md
 # not meant to ship — pins old hashes that shouldn't be advertised post-rewrite)
 docs/commit-map-20260902.txt
 
+# Session-continuity scratch file for the GCP coverage expansion effort —
+# local working notes across sessions, not a project doc meant to ship
+HANDOFF.md
+
