@@ -7,6 +7,20 @@ live API results (e.g. GCP_SA_KEY_SPRAWL simulation).
 """
 
 import hashlib
+from datetime import datetime, timezone
+
+# GCP coverage expansion, finding type 2: GCP_SA_KEY_ROTATION_DRIFT.
+# 90 days is a real, citable industry-standard threshold -- the CIS
+# Google Cloud Platform Foundation Benchmark's actual documented
+# recommendation ("Ensure User-Managed/External Keys for Service
+# Accounts are Rotated Every 90 Days or Fewer"), not invented for this
+# check. Investigated the real GCP IAM Admin API live before picking
+# this: it exposes key creation/expiry timestamps and key_type, but no
+# "last used" signal at all for service account keys (confirmed
+# empirically against DENYLIST_ENTRY_28, not assumed) -- so AGE is the only
+# real, available proxy, same category of constraint AWS's own
+# INACTIVE_CREDENTIAL check documents for its own last_rotated field.
+SERVICE_ACCOUNT_KEY_MAX_AGE_DAYS = 90
 
 # GCP coverage expansion, finding type 1: OVERLY_PERMISSIVE_IAM_BINDING.
 # A static, curated set of real GCP role names, not an invented
@@ -314,6 +328,80 @@ def check_overly_permissive_iam_bindings(
             "detail": {
                 "bindings": bindings,
                 "reason": "Holds one or more broad/overly-permissive GCP IAM roles (roles/owner, roles/editor, or service-account impersonation roles)",
+            },
+        })
+
+    return findings
+
+
+def check_service_account_key_rotation_drift(
+    gcp_key_metadata: dict, identity_map: "IdentityMap", reference_time: datetime = None
+) -> list[dict]:
+    """
+    GCP_SA_KEY_ROTATION_DRIFT (GCP coverage expansion, finding type 2).
+    New capability with no AWS-side mirror to reuse — AWS's own
+    INACTIVE_CREDENTIAL check has a genuine last-used signal
+    (aws_client.py's credential report); GCP's real IAM Admin API has no
+    equivalent for service account keys at all. Investigated live
+    against DENYLIST_ENTRY_28 before building this (see BUILD_LOG.md/
+    HANDOFF.md): list_service_account_keys() returns key creation/expiry
+    timestamps and key_type, never a usage timestamp. So this check is
+    honestly scoped to key AGE (creation date vs. now), not usage — the
+    only real, available signal, not a stand-in for what usage-based
+    drift would show.
+
+    Scoped to USER_MANAGED keys only. SYSTEM_MANAGED keys — Google's
+    own, on a real ~2-year Google-managed rotation cycle, confirmed live
+    against DENYLIST_ENTRY_28's two actual keys (both SYSTEM_MANAGED, created
+    2026-07-29, valid until 2028-07-28) — are never flagged: their
+    rotation isn't the account holder's responsibility, and flagging one
+    would be a false positive against a lifecycle Google itself already
+    manages correctly.
+
+    One finding per identity, aggregating every overdue key it holds
+    into detail["overdue_keys"] — same aggregation shape
+    GCP_SA_KEY_SPRAWL and OVERLY_PERMISSIVE_IAM_BINDING already use for
+    an identity's multiple keys/bindings.
+
+    reference_time defaults to real UTC now; overridable so tests are
+    deterministic rather than depending on wall-clock time at run time —
+    no other check in this module needs real date arithmetic, so this is
+    the first (and only) one that takes a time-injection parameter.
+    """
+    if reference_time is None:
+        reference_time = datetime.now(timezone.utc)
+
+    findings = []
+    for sa_email, keys in gcp_key_metadata.items():
+        overdue_keys = []
+        for key in keys:
+            if key["key_type"] != "USER_MANAGED":
+                continue
+
+            created_at = datetime.fromisoformat(key["created_at"])
+            age_days = (reference_time - created_at).days
+            if age_days > SERVICE_ACCOUNT_KEY_MAX_AGE_DAYS:
+                overdue_keys.append({**key, "age_days": age_days})
+
+        if not overdue_keys:
+            continue
+
+        canonical_id = identity_map.find_by_gcp_identity(sa_email)
+        if canonical_id is None:
+            canonical_id = sa_email
+
+        findings.append({
+            "finding_id": _finding_id(canonical_id, "GCP_SA_KEY_ROTATION_DRIFT"),
+            "finding_type": "GCP_SA_KEY_ROTATION_DRIFT",
+            "identity": canonical_id,
+            "detail": {
+                "gcp_identity": sa_email,
+                "overdue_keys": overdue_keys,
+                "max_age_days": SERVICE_ACCOUNT_KEY_MAX_AGE_DAYS,
+                "reason": (
+                    f"User-managed key(s) older than {SERVICE_ACCOUNT_KEY_MAX_AGE_DAYS} "
+                    "days (CIS GCP Foundations Benchmark rotation recommendation)"
+                ),
             },
         })
 

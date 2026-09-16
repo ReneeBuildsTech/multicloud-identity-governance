@@ -124,3 +124,46 @@ class GCPClient:
                         "role": binding.role,
                     })
         return bindings
+
+    def get_service_account_key_metadata(self) -> dict:
+        """
+        Returns {service_account_email: [{"key_id": str, "key_type": str,
+        "created_at": str (ISO 8601)}, ...]} for every service account's
+        keys, for the GCP_SA_KEY_ROTATION_DRIFT check (GCP coverage
+        expansion, finding type 2).
+
+        Uses the direct IAM Admin API (list_service_account_keys), not
+        Cloud Asset Inventory — investigated live against DENYLIST_ENTRY_28
+        before writing this (see BUILD_LOG.md/HANDOFF.md):
+        search_all_resources(asset_types=["iam.googleapis.com/
+        ServiceAccountKey"]) — the same call get_service_accounts_with_keys()
+        above already uses — returned ZERO results on this project, even
+        for the two real SYSTEM_MANAGED keys confirmed to exist via a
+        direct query. The direct API returned correct, fast results
+        instead, same "CAI doesn't work well here, fall back to the
+        direct API" pattern list_service_accounts() already established
+        for a different resource type.
+
+        No "last used" field exists anywhere in this API's response —
+        confirmed empirically, not assumed (real per-key usage data
+        would need Cloud Audit Logs analysis or IAM Recommender, a
+        different API surface this project doesn't use and this session
+        doesn't enable). created_at (valid_after_time) is the only real,
+        available signal — that's what the rotation-drift check is
+        genuinely scoped to.
+        """
+        result = {}
+        for sa_email in self.list_service_accounts():
+            request = iam_admin_v1.ListServiceAccountKeysRequest(
+                name=f"projects/{self.project_id}/serviceAccounts/{sa_email}"
+            )
+            response = self.iam_client.list_service_account_keys(request=request)
+            result[sa_email] = [
+                {
+                    "key_id": key.name.rsplit("/", 1)[-1],
+                    "key_type": key.key_type.name,
+                    "created_at": key.valid_after_time.isoformat(),
+                }
+                for key in response.keys
+            ]
+        return result

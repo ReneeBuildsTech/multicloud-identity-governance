@@ -20,6 +20,7 @@ from scripts.diff import (
     check_identity_map_drift,
     check_ungoverned_service_accounts,
     check_overly_permissive_iam_bindings,
+    check_service_account_key_rotation_drift,
 )
 from scripts.ledger import Ledger
 from scripts.s3_ingest import S3Ingest
@@ -78,6 +79,17 @@ def fetch_gcp_iam_bindings():
     return client.get_iam_policy_bindings()
 
 
+def fetch_gcp_key_metadata():
+    # GCP coverage expansion, finding type 2: same separate-fetch/
+    # separate-GCPClient-instance pattern as fetch_gcp_iam_bindings()
+    # above, for the same reason and same project scope (config.gcp_lab_project_id).
+    client = GCPClient(
+        wif_config=config.get_gcp_wif_config(),
+        project_id=config.gcp_lab_project_id,
+    )
+    return client.get_service_account_key_metadata()
+
+
 def run_reconciliation() -> dict:
     """
     Runs one full reconciliation cycle. Returns a summary dict:
@@ -95,6 +107,7 @@ def run_reconciliation() -> dict:
         "gcp": fetch_gcp,
         "gcp_service_accounts": fetch_gcp_service_accounts,
         "gcp_iam_bindings": fetch_gcp_iam_bindings,
+        "gcp_key_metadata": fetch_gcp_key_metadata,
     }
     results = {}
 
@@ -144,6 +157,14 @@ def run_reconciliation() -> dict:
     if overly_permissive_findings:
         log.warning(f"Overly-permissive IAM bindings detected: {len(overly_permissive_findings)} finding(s)")
     findings.extend(overly_permissive_findings)
+
+    key_rotation_findings = check_service_account_key_rotation_drift(
+        gcp_key_metadata=results["gcp_key_metadata"],
+        identity_map=identity_map,
+    )
+    if key_rotation_findings:
+        log.warning(f"Service account key rotation drift detected: {len(key_rotation_findings)} finding(s)")
+    findings.extend(key_rotation_findings)
 
     log.info(f"Diff complete: {len(findings)} findings")
 

@@ -964,3 +964,29 @@ service account email (`orphan-svc@DENYLIST_ENTRY_28.iam.gserviceaccount.com`,
 re-verified against live `gcloud` output). Test fixtures (their own,
 deliberately isolated `orphan-sa@DENYLIST_ENTRY_28...` identity) are
 unaffected. Full suite re-run after: `78 passed`, unchanged.
+
+## GCP Coverage Expansion — Finding Type 2: Service Account Key Rotation Drift
+
+Full detail in `HANDOFF.md`, session 2 — this entry is a pointer.
+`check_service_account_key_rotation_drift()` (`scripts/diff.py`) flags
+`USER_MANAGED` service account keys older than 90 days (the real CIS
+Google Cloud Platform Foundation Benchmark recommendation, not
+invented). Investigated the real IAM Admin API live before building:
+Cloud Asset Inventory's `search_all_resources` for
+`iam.googleapis.com/ServiceAccountKey` — the same call
+`get_service_accounts_with_keys()` already uses — returned zero results
+on `DENYLIST_ENTRY_28` even for its two real `SYSTEM_MANAGED` keys, so this
+uses the direct IAM Admin API instead
+(`list_service_account_keys()`). Confirmed no "last used" field exists
+anywhere in that API — the check is honestly scoped to key age, not
+usage. Both real keys on the project are `SYSTEM_MANAGED` (Google's own
+rotation cycle, correctly excluded); no real `USER_MANAGED` key exists
+to test the positive case against (same org-policy block already
+documented for `GCP_SA_KEY_SPRAWL`), so that branch is covered by
+explicitly-labeled synthetic fixture data instead.
+
+Applied the previous session's lesson proactively this time: the new
+6th `ThreadPoolExecutor` source was mocked in every existing
+`test_failure_injection.py` test *before* running the full suite, not
+after a regression was found. Full suite: `87 passed`, no masked
+failures.
