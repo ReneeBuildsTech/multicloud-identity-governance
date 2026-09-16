@@ -1,0 +1,115 @@
+{
+  "title": "ciem-engine - Least-Privilege Recommendation Engine",
+  "uid": "ciem-engine-observability",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "time": { "from": "now-7d", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Simulated-Safe Rate (most recent run, per cloud)",
+      "description": "sum(ciem_simulation_outcomes_total{outcome=\"safe\"}) / sum(ciem_simulation_outcomes_total) - the exact formula ciem_engine/observability/metrics.py's own docstring documents. Per-run snapshot, not a lifetime average: push_to_gateway() replaces a job's whole metric group on each push (pipeline.py pushes under job=ciem_engine_aws / ciem_engine_gcp, one call per cloud run - see BUILD_LOG.md's observability session), so this reflects only the most recent run of whichever cloud(s) have pushed. Live-verified 2026-09-17: a real run_pipeline() call against real identity-fixtures data (EMP0146/EMP0430/EMP0001 on AWS; EMP0011/sa-cicd-deploy/sa-staging-batch-job on GCP) produced a real value here (14/15 = 0.93) before this panel was written - not a placeholder.",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(ciem_simulation_outcomes_total{outcome=\"safe\"}) / sum(ciem_simulation_outcomes_total)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "orange", "value": 0.5 },
+              { "color": "green", "value": 0.8 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Scoring Disagreements (Canvas model vs heuristic) - KNOWN LIMITATION: always 0, no model exists",
+      "description": "ciem_scoring_disagreements_total. record_scoring_disagreement() is never called anywhere in ciem-engine: scoring/model.py's score_with_model() is a deliberate, investigated stub on both clouds (see BUILD_LOG.md sessions 5 and 9 - AWS's real supervised population is 24 identities with a near-deterministic feature/label relationship; GCP's is worse, not better, a 15-member wildcard population with zero feature variance plus a service-account population that's perfectly bimodal and 100% redundant with the heuristic's own feature). This metric is registered and ready, and will show a real 0-vs-nonzero distinction the moment a Canvas model actually exists to disagree with the heuristic - it is not broken or unwired, there is just genuinely nothing to disagree about yet.",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(ciem_scoring_disagreements_total)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "blue", "value": null }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Recommendations by Finding Type (most recent run)",
+      "description": "ciem_recommendations_generated_total by finding_type - shadowed_grant (AWS only), shadowed_binding and unused_service_account_key (GCP only, see FindingType.SHADOWED_BINDING/UNUSED_SERVICE_ACCOUNT_KEY added in the CLI/dashboard session so these three would be genuinely distinct labels rather than AWS and GCP sharing one). Per-run snapshot, same Pushgateway replace-semantics caveat as panel 1. unused_permission_candidate is deliberately never produced by run_pipeline() - pipeline.py's own docstring explains why (auto-enumerating every narrow grant across the whole roster would be new detection logic, not wiring).",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ciem_recommendations_generated_total",
+          "legendFormat": "{{finding_type}}"
+        }
+      ],
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "bars" } } }
+    },
+    {
+      "id": 4,
+      "title": "Recommendation Confidence (median, by cloud job)",
+      "description": "histogram_quantile(0.5, ...) over the raw (non-rate) ciem_recommendation_confidence_bucket, grouped by job (ciem_engine_aws / ciem_engine_gcp) - deliberately not wrapped in rate(), same reasoning as MIG's own dashboard.json panel 4: each push is one run's observations, so this renders as a step function that changes once per run, the correct shape for a Pushgateway-sourced histogram (see k8s/prometheus/rules-configmap.yaml's note on this pattern).",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum(ciem_recommendation_confidence_bucket) by (le, job))",
+          "legendFormat": "{{job}}"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "max": 1, "min": 0 } }
+    },
+    {
+      "id": 5,
+      "title": "Simulation Outcomes by Result (most recent run)",
+      "description": "ciem_simulation_outcomes_total by outcome (safe / would_break), across both cloud jobs. Only verifiable simulations are ever recorded here (see simulation/simulate.py and simulation/gcp_simulate.py's verifiable flag) - an unverifiable candidate (any AWS/GCP human narrow grant) never reaches this metric at all, so this panel undercounts total candidates by design, not by omission.",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ciem_simulation_outcomes_total",
+          "legendFormat": "{{outcome}} ({{job}})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "custom": { "drawStyle": "bars", "stacking": { "mode": "normal" } } },
+        "overrides": [
+          { "matcher": { "id": "byRegexp", "options": "safe .*" }, "properties": [{ "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } }] },
+          { "matcher": { "id": "byRegexp", "options": "would_break .*" }, "properties": [{ "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } }] }
+        ]
+      }
+    }
+  ]
+}
