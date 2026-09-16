@@ -14,7 +14,8 @@ def test_gcp_failure_aborts_entire_run():
     with patch.object(reconcile_module, "fetch_okta", return_value={"user@example.com"}), \
          patch.object(reconcile_module, "fetch_aws", return_value={}), \
          patch.object(reconcile_module, "fetch_gcp", side_effect=RuntimeError("simulated GCP outage")), \
-         patch.object(reconcile_module, "fetch_gcp_service_accounts", return_value=set()):
+         patch.object(reconcile_module, "fetch_gcp_service_accounts", return_value=set()), \
+         patch.object(reconcile_module, "fetch_gcp_iam_bindings", return_value=[]):
 
         with pytest.raises(RuntimeError, match="Reconciliation aborted"):
             reconcile_module.run_reconciliation()
@@ -27,7 +28,23 @@ def test_gcp_service_accounts_failure_aborts_entire_run():
     with patch.object(reconcile_module, "fetch_okta", return_value={"user@example.com"}), \
          patch.object(reconcile_module, "fetch_aws", return_value={}), \
          patch.object(reconcile_module, "fetch_gcp", return_value={}), \
-         patch.object(reconcile_module, "fetch_gcp_service_accounts", side_effect=RuntimeError("simulated GCP outage")):
+         patch.object(reconcile_module, "fetch_gcp_service_accounts", side_effect=RuntimeError("simulated GCP outage")), \
+         patch.object(reconcile_module, "fetch_gcp_iam_bindings", return_value=[]):
+
+        with pytest.raises(RuntimeError, match="Reconciliation aborted"):
+            reconcile_module.run_reconciliation()
+
+
+def test_gcp_iam_bindings_failure_aborts_entire_run():
+    # GCP coverage expansion, finding type 1: fetch_gcp_iam_bindings is
+    # its own distinct ThreadPoolExecutor source, same as
+    # fetch_gcp_service_accounts above — its failure must abort the run
+    # the same way, not get silently swallowed.
+    with patch.object(reconcile_module, "fetch_okta", return_value={"user@example.com"}), \
+         patch.object(reconcile_module, "fetch_aws", return_value={}), \
+         patch.object(reconcile_module, "fetch_gcp", return_value={}), \
+         patch.object(reconcile_module, "fetch_gcp_service_accounts", return_value=set()), \
+         patch.object(reconcile_module, "fetch_gcp_iam_bindings", side_effect=RuntimeError("simulated GCP outage")):
 
         with pytest.raises(RuntimeError, match="Reconciliation aborted"):
             reconcile_module.run_reconciliation()
@@ -37,7 +54,8 @@ def test_aws_failure_aborts_entire_run():
     with patch.object(reconcile_module, "fetch_okta", return_value={"user@example.com"}), \
          patch.object(reconcile_module, "fetch_aws", side_effect=RuntimeError("simulated AWS outage")), \
          patch.object(reconcile_module, "fetch_gcp", return_value={}), \
-         patch.object(reconcile_module, "fetch_gcp_service_accounts", return_value=set()):
+         patch.object(reconcile_module, "fetch_gcp_service_accounts", return_value=set()), \
+         patch.object(reconcile_module, "fetch_gcp_iam_bindings", return_value=[]):
 
         with pytest.raises(RuntimeError, match="Reconciliation aborted"):
             reconcile_module.run_reconciliation()
@@ -47,7 +65,8 @@ def test_okta_failure_aborts_entire_run():
     with patch.object(reconcile_module, "fetch_okta", side_effect=RuntimeError("simulated Okta outage")), \
          patch.object(reconcile_module, "fetch_aws", return_value={}), \
          patch.object(reconcile_module, "fetch_gcp", return_value={}), \
-         patch.object(reconcile_module, "fetch_gcp_service_accounts", return_value=set()):
+         patch.object(reconcile_module, "fetch_gcp_service_accounts", return_value=set()), \
+         patch.object(reconcile_module, "fetch_gcp_iam_bindings", return_value=[]):
 
         with pytest.raises(RuntimeError, match="Reconciliation aborted"):
             reconcile_module.run_reconciliation()
@@ -58,6 +77,7 @@ def test_all_sources_succeed_produces_summary():
          patch.object(reconcile_module, "fetch_aws", return_value={}), \
          patch.object(reconcile_module, "fetch_gcp", return_value={}), \
          patch.object(reconcile_module, "fetch_gcp_service_accounts", return_value=set()), \
+         patch.object(reconcile_module, "fetch_gcp_iam_bindings", return_value=[]), \
          patch.object(reconcile_module, "Ledger") as mock_ledger_cls, \
          patch.object(reconcile_module, "S3Ingest") as mock_s3_cls:
 
@@ -78,6 +98,7 @@ def test_identity_map_drift_findings_are_merged_into_run():
          patch.object(reconcile_module, "fetch_aws", return_value={}), \
          patch.object(reconcile_module, "fetch_gcp", return_value={}), \
          patch.object(reconcile_module, "fetch_gcp_service_accounts", return_value=set()), \
+         patch.object(reconcile_module, "fetch_gcp_iam_bindings", return_value=[]), \
          patch.object(reconcile_module, "Ledger") as mock_ledger_cls, \
          patch.object(reconcile_module, "S3Ingest") as mock_s3_cls:
 

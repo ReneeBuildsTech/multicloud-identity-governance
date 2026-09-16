@@ -88,3 +88,39 @@ class GCPClient:
             name=f"projects/{self.project_id}"
         )
         return {sa.email for sa in self.iam_client.list_service_accounts(request=request)}
+
+    def get_iam_policy_bindings(self) -> list[dict]:
+        """
+        Returns [{"resource": str, "member": str, "role": str}, ...] for
+        every IAM policy binding Cloud Asset Inventory can see across all
+        resource types in the project — the project's own top-level
+        policy AND resource-level policies (e.g. who can impersonate one
+        specific service account), for the OVERLY_PERMISSIVE_IAM_BINDING
+        check (GCP coverage expansion, finding type 1).
+
+        Uses search_all_iam_policies, not SearchAllResources —
+        investigated live against DENYLIST_ENTRY_28 before writing this
+        (see BUILD_LOG.md/HANDOFF.md): unlike list_service_accounts()
+        above (which needed the direct IAM Admin API because CAI's
+        SearchAllResources timed out for that resource type),
+        search_all_iam_policies returned correct results quickly for
+        this. Deliberately not filtered down to only the project's own
+        policy — a broad role scoped to one resource (e.g.
+        roles/iam.serviceAccountUser granted on a single service
+        account) is still real risk, and the resource field lets a
+        finding say exactly where the binding lives rather than
+        collapsing everything into "the project".
+        """
+        parent = f"projects/{self.project_id}"
+        request = asset_v1.SearchAllIamPoliciesRequest(scope=parent)
+
+        bindings = []
+        for result in self.asset_client.search_all_iam_policies(request=request):
+            for binding in result.policy.bindings:
+                for member in binding.members:
+                    bindings.append({
+                        "resource": result.resource,
+                        "member": member,
+                        "role": binding.role,
+                    })
+        return bindings

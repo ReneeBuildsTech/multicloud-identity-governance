@@ -932,3 +932,35 @@ on schedule`.
 Note: this fix lives entirely in `~/.config/systemd/user/mcig-heartbeat.service`,
 which is host configuration, not tracked in this repo — there is no
 corresponding code diff. This entry is the fix's only record.
+
+## GCP Coverage Expansion — Finding Type 1: Overly-Permissive IAM Role Bindings
+
+New, multi-session effort (4 new GCP finding types, one per session, same
+pacing discipline `ciem-engine`'s 12 sessions used) — full detail tracked
+in `HANDOFF.md`, not duplicated here; this entry is a pointer, not the
+record. `check_overly_permissive_iam_bindings()` (`scripts/diff.py`) flags
+GCP's real basic/primitive roles (`roles/owner`, `roles/editor`) and
+service-account impersonation roles (`roles/iam.serviceAccountUser`,
+`roles/iam.serviceAccountTokenCreator`) — GCP's own analog of AWS's
+wildcard/PassRole risk. Proven against `DENYLIST_ENTRY_28`'s real, live IAM
+policy: the human account owner genuinely holds `roles/owner` today, a
+real example, not a hypothetical.
+
+Caught and fixed a real regression while building this: adding a 5th
+`ThreadPoolExecutor` source to `reconcile.py` broke two existing
+`test_failure_injection.py` tests, which only mocked the original 4
+sources — the new, un-mocked `fetch_gcp_iam_bindings` attempted a real
+WIF credential resolution and timed out. Fixed by mocking the new source
+in every pre-existing test plus adding its own dedicated
+failure-aborts-the-run test, matching every other source's coverage. Full
+suite: `python -m pytest tests/ -q` → `78 passed`.
+
+Also found and fixed this session, on request (see `HANDOFF.md` for full
+detail): `config/identity_map.json`'s `orphan-svc` entry still referenced
+the pre-rename lab project ID (`DENYLIST_ENTRY_28`), not the current
+`DENYLIST_ENTRY_28` — a real, live drift bug that would presently have caused
+a false `UNGOVERNED_SERVICE_ACCOUNT` finding. Updated to the real, live
+service account email (`orphan-svc@DENYLIST_ENTRY_28.iam.gserviceaccount.com`,
+re-verified against live `gcloud` output). Test fixtures (their own,
+deliberately isolated `orphan-sa@DENYLIST_ENTRY_28...` identity) are
+unaffected. Full suite re-run after: `78 passed`, unchanged.

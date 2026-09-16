@@ -15,7 +15,12 @@ from scripts.identity_map import IdentityMap
 from scripts.clients.okta_client import OktaClient
 from scripts.clients.aws_client import AWSClient
 from scripts.clients.gcp_client import GCPClient
-from scripts.diff import run_diff, check_identity_map_drift, check_ungoverned_service_accounts
+from scripts.diff import (
+    run_diff,
+    check_identity_map_drift,
+    check_ungoverned_service_accounts,
+    check_overly_permissive_iam_bindings,
+)
 from scripts.ledger import Ledger
 from scripts.s3_ingest import S3Ingest
 from scripts.metrics import record_reconciliation_run, push_metrics
@@ -58,6 +63,21 @@ def fetch_gcp_service_accounts():
     return client.list_service_accounts()
 
 
+def fetch_gcp_iam_bindings():
+    # GCP coverage expansion, finding type 1: same separate-fetch/
+    # separate-GCPClient-instance pattern as fetch_gcp_service_accounts()
+    # above, for the same reason — keeps every other fetch's shape
+    # untouched. Scoped to config.gcp_lab_project_id, same project every
+    # other GCP-side check already targets — ADR-005's whole point was
+    # keeping the hosting project (reneebuilds-hosting) outside
+    # reconciliation's IAM boundary, so this does not extend scope there.
+    client = GCPClient(
+        wif_config=config.get_gcp_wif_config(),
+        project_id=config.gcp_lab_project_id,
+    )
+    return client.get_iam_policy_bindings()
+
+
 def run_reconciliation() -> dict:
     """
     Runs one full reconciliation cycle. Returns a summary dict:
@@ -74,6 +94,7 @@ def run_reconciliation() -> dict:
         "aws": fetch_aws,
         "gcp": fetch_gcp,
         "gcp_service_accounts": fetch_gcp_service_accounts,
+        "gcp_iam_bindings": fetch_gcp_iam_bindings,
     }
     results = {}
 
@@ -115,6 +136,14 @@ def run_reconciliation() -> dict:
     if ungoverned_sa_findings:
         log.warning(f"Ungoverned service accounts detected: {len(ungoverned_sa_findings)} finding(s)")
     findings.extend(ungoverned_sa_findings)
+
+    overly_permissive_findings = check_overly_permissive_iam_bindings(
+        gcp_iam_bindings=results["gcp_iam_bindings"],
+        identity_map=identity_map,
+    )
+    if overly_permissive_findings:
+        log.warning(f"Overly-permissive IAM bindings detected: {len(overly_permissive_findings)} finding(s)")
+    findings.extend(overly_permissive_findings)
 
     log.info(f"Diff complete: {len(findings)} findings")
 

@@ -8,6 +8,31 @@ live API results (e.g. GCP_SA_KEY_SPRAWL simulation).
 
 import hashlib
 
+# GCP coverage expansion, finding type 1: OVERLY_PERMISSIVE_IAM_BINDING.
+# A static, curated set of real GCP role names, not an invented
+# "riskiness score" -- same modeling choice ciem-engine's
+# ADMIN_POLICY_NAMES/is_admin_level() already made for the identical
+# real-world problem on the AWS side.
+#
+# roles/owner and roles/editor are GCP's real basic/primitive roles --
+# the AWS-AdministratorAccess-equivalent "wildcard" analog Google's own
+# IAM documentation explicitly recommends against granting, in favor of
+# predefined/custom least-privilege roles. roles/viewer is deliberately
+# NOT included -- it's read-only, not an overly-permissive write/admin
+# risk.
+#
+# roles/iam.serviceAccountUser and roles/iam.serviceAccountTokenCreator
+# are the GCP analog of AWS's PassRole risk: either lets the holder act
+# as -- or mint OAuth tokens for -- a service account, a real privilege-
+# escalation path when granted too broadly (project-wide rather than
+# scoped to one specific service account resource).
+OVERLY_PERMISSIVE_ROLES = frozenset({
+    "roles/owner",
+    "roles/editor",
+    "roles/iam.serviceAccountUser",
+    "roles/iam.serviceAccountTokenCreator",
+})
+
 
 def _finding_id(identity: str, finding_type: str) -> str:
     """
@@ -224,5 +249,72 @@ def check_ungoverned_service_accounts(
                     "reason": "Live, enabled GCP service account has no entry in identity_map.json",
                 },
             })
+
+    return findings
+
+
+def check_overly_permissive_iam_bindings(
+    gcp_iam_bindings: list[dict], identity_map: "IdentityMap"
+) -> list[dict]:
+    """
+    OVERLY_PERMISSIVE_IAM_BINDING (GCP coverage expansion, finding type
+    1). Mirrors AWS's wildcard/PassRole-style risk using GCP's own real
+    role names — see OVERLY_PERMISSIVE_ROLES above for exactly which
+    roles and why. Proven live against DENYLIST_ENTRY_28 (2026-09-17): the
+    real project IAM policy grants roles/owner to the human account
+    owner (user:owner@example.com) — a genuine, currently-live
+    example of this finding, not a hypothetical — while
+    DENYLIST_ENTRY_29's roles/cloudasset.viewer/roles/iam.securityReviewer
+    and its own roles/iam.workloadIdentityUser binding are correctly NOT
+    flagged (none are in OVERLY_PERMISSIVE_ROLES).
+
+    One finding per identity, aggregating every overly-permissive
+    binding that identity holds into `detail["bindings"]` — same
+    aggregation shape run_diff()'s GCP_SA_KEY_SPRAWL check already uses
+    for an identity's multiple user-managed keys, rather than one
+    finding per binding.
+
+    gcp_iam_bindings' `member` strings carry a type prefix
+    (`serviceAccount:`, `user:`, `principalSet://...`, etc., per Cloud
+    Asset Inventory's own format) — stripped before resolving against
+    identity_map.json's bare identity strings via find_by_gcp_identity(),
+    same prefix the real member strings this session's investigation
+    observed actually carry. Falls back to the raw member string when no
+    mapping entry resolves it (e.g. the project owner's own human
+    account, which identity_map.json has no entry for at all — a real,
+    expected outcome for this project, not a bug), same fallback pattern
+    run_diff()'s GCP_SA_KEY_SPRAWL check already uses.
+    """
+    by_identity: dict[str, list[dict]] = {}
+
+    for binding in gcp_iam_bindings:
+        if binding["role"] not in OVERLY_PERMISSIVE_ROLES:
+            continue
+
+        member = binding["member"]
+        _, _, raw_identity = member.partition(":")
+        raw_identity = raw_identity or member
+
+        canonical_id = identity_map.find_by_gcp_identity(raw_identity)
+        if canonical_id is None:
+            canonical_id = raw_identity
+
+        by_identity.setdefault(canonical_id, []).append({
+            "resource": binding["resource"],
+            "role": binding["role"],
+            "gcp_identity": raw_identity,
+        })
+
+    findings = []
+    for canonical_id, bindings in by_identity.items():
+        findings.append({
+            "finding_id": _finding_id(canonical_id, "OVERLY_PERMISSIVE_IAM_BINDING"),
+            "finding_type": "OVERLY_PERMISSIVE_IAM_BINDING",
+            "identity": canonical_id,
+            "detail": {
+                "bindings": bindings,
+                "reason": "Holds one or more broad/overly-permissive GCP IAM roles (roles/owner, roles/editor, or service-account impersonation roles)",
+            },
+        })
 
     return findings
