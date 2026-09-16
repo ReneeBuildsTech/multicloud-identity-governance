@@ -406,3 +406,112 @@ def check_service_account_key_rotation_drift(
         })
 
     return findings
+
+
+def check_gcp_identity_map_drift(
+    live_gcp_service_accounts: set[str],
+    gcp_iam_bindings: list[dict],
+    identity_map: "IdentityMap",
+) -> list[dict]:
+    """
+    GCP_IDENTITY_MAP_DRIFT (GCP coverage expansion, finding type 3).
+    Mirrors check_identity_map_drift()'s two-direction shape
+    (STALE_MAPPING, UNMAPPED_LIVE_*), but — checked empirically before
+    assuming symmetry with the AWS/Okta side, per this session's explicit
+    instruction — the two directions need TWO DIFFERENT real GCP data
+    sources, not the one okta_valid_usernames set both directions share
+    on the Okta side. No new fetch was added for this: both inputs are
+    already fetched by existing sources (fetch_gcp_service_accounts,
+    fetch_gcp_iam_bindings) for GCP_SA_KEY_SPRAWL/UNGOVERNED_SERVICE_ACCOUNT
+    and OVERLY_PERMISSIVE_IAM_BINDING respectively — this is pure new
+    diff logic on already-fetched data, no new reconcile.py source, no
+    new test_failure_injection.py mock needed (there is no new
+    independently-failing fetch to guard).
+
+    STALE_MAPPING: compares identity_map.json's gcp_identity entries
+    against live_gcp_service_accounts (list_service_accounts()'s real
+    existence set) — an EXISTENCE check, same semantics as the Okta
+    side's "no longer live." Investigated whether search_all_iam_policies
+    could serve this direction instead, since it was the API this
+    session was pointed at first: it can't. DENYLIST_ENTRY_28's ONLY currently-
+    mapped gcp_identity (orphan-svc) is a real, live, correctly-mapped
+    service account that happens to hold zero IAM bindings right now —
+    confirmed live 2026-09-17, search_all_iam_policies's real member set
+    does not include it at all. A bindings-based comparison would have
+    produced a FALSE stale-mapping finding against a real, valid
+    mapping; existence (list_service_accounts()) is the correct basis.
+
+    UNMAPPED_LIVE_PRINCIPAL: compares identity_map.json's gcp_identity
+    entries against every real, individual principal actively holding an
+    IAM binding on the project (user:/serviceAccount: member types only
+    — see below), via get_iam_policy_bindings()'s already-proven-live
+    search_all_iam_policies data. This IS the direction that API is the
+    right source for: two real, live, non-fabricated examples exist on
+    DENYLIST_ENTRY_28 today — the human account owner
+    (user:owner@example.com, roles/owner) and DENYLIST_ENTRY_29
+    itself (roles/cloudasset.viewer + roles/iam.securityReviewer) —
+    neither has an identity_map.json entry. DENYLIST_ENTRY_29 surfacing
+    here too, alongside UNGOVERNED_SERVICE_ACCOUNT's own separate
+    detection of the exact same real gap, is expected overlap, not a
+    bug: that check only ever enumerates service accounts
+    (list_service_accounts()), so it structurally cannot see a human
+    principal like Renee's own account at all — this check's IAM-policy-
+    binding basis is the only one of the two that covers every principal
+    TYPE holding real project access, human or non-human alike.
+
+    Only user:/serviceAccount: member-type prefixes are treated as
+    candidate identities for the unmapped check. principalSet: members
+    (this project's real WIF federation binding,
+    principalSet://.../workloadIdentityPools/mcig-aws-pool/
+    attribute.account_id/123456789012, is a live, real example) describe
+    an external trust boundary, not an individual identity
+    identity_map.json's schema is designed to represent — flagging one
+    would be permanent, unfixable noise every run, not a real, actionable
+    gap. group:/domain: member types would get the same treatment if
+    they ever appeared in this project's real data; none currently do.
+    """
+    findings = []
+    all_identities = identity_map.all_identities()
+
+    # --- STALE_MAPPING: mapped gcp_identity no longer a live service account ---
+    for canonical_id, entry in all_identities.items():
+        gcp_identity = entry.get("gcp_identity")
+        if gcp_identity and gcp_identity not in live_gcp_service_accounts:
+            findings.append({
+                "finding_id": _finding_id(canonical_id, "GCP_IDENTITY_MAP_DRIFT"),
+                "finding_type": "GCP_IDENTITY_MAP_DRIFT",
+                "identity": canonical_id,
+                "detail": {
+                    "drift_type": "STALE_MAPPING",
+                    "mapped_gcp_identity": gcp_identity,
+                    "reason": "gcp_identity recorded in identity_map.json is not a live GCP service account",
+                },
+            })
+
+    # --- UNMAPPED_LIVE_PRINCIPAL: real IAM-binding-holding identity, no map entry ---
+    mapped_gcp_identities = {
+        entry.get("gcp_identity")
+        for entry in all_identities.values()
+        if entry.get("gcp_identity")
+    }
+
+    live_principal_identities = set()
+    for binding in gcp_iam_bindings:
+        prefix, sep, raw_identity = binding["member"].partition(":")
+        if not sep or prefix not in ("user", "serviceAccount"):
+            continue
+        live_principal_identities.add(raw_identity)
+
+    for live_identity in live_principal_identities:
+        if live_identity not in mapped_gcp_identities:
+            findings.append({
+                "finding_id": _finding_id(live_identity, "GCP_IDENTITY_MAP_DRIFT"),
+                "finding_type": "GCP_IDENTITY_MAP_DRIFT",
+                "identity": live_identity,
+                "detail": {
+                    "drift_type": "UNMAPPED_LIVE_PRINCIPAL",
+                    "reason": "Live GCP principal holds a real IAM binding but has no entry in identity_map.json",
+                },
+            })
+
+    return findings

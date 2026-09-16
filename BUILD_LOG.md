@@ -990,3 +990,29 @@ Applied the previous session's lesson proactively this time: the new
 `test_failure_injection.py` test *before* running the full suite, not
 after a regression was found. Full suite: `87 passed`, no masked
 failures.
+
+## GCP Coverage Expansion — Finding Type 3: GCP-side IDENTITY_MAP_DRIFT Equivalent
+
+Full detail in `HANDOFF.md` (untracked/gitignored, kept locally),
+session 3 — this entry is a pointer. `check_gcp_identity_map_drift()`
+(`scripts/diff.py`) mirrors `check_identity_map_drift()`'s two-direction
+shape, but investigated rather than assumed symmetric with the AWS/Okta
+side: `STALE_MAPPING` and `UNMAPPED_LIVE_PRINCIPAL` need two different
+real GCP data sources. Confirmed live against `DENYLIST_ENTRY_28`:
+`orphan-svc` (this project's only mapped `gcp_identity`, fixed in
+finding type 1) holds zero real IAM bindings, so a bindings-based
+comparison would have produced a false stale-mapping finding against a
+correct mapping — `list_service_accounts()`'s real existence set is the
+right basis for that direction instead, while `search_all_iam_policies`
+is the right basis for `UNMAPPED_LIVE_PRINCIPAL` (two real, live
+examples exist today: the human account owner and `DENYLIST_ENTRY_29`
+itself, neither mapped).
+
+Both real data sources needed were already fetched by existing sources
+for other finding types — no new `GCPClient` method, fetch function, or
+`ThreadPoolExecutor` source was needed at all, confirmed by re-running
+`test_failure_injection.py` unmodified rather than assumed. A real bug
+was caught in this session's own new tests (not production code) before
+calling it done — two tests passed an empty service-account set that
+incidentally triggered an unrelated stale-mapping finding neither was
+checking for. Full suite: `97 passed`.

@@ -21,6 +21,7 @@ from scripts.diff import (
     check_ungoverned_service_accounts,
     check_overly_permissive_iam_bindings,
     check_service_account_key_rotation_drift,
+    check_gcp_identity_map_drift,
 )
 from scripts.ledger import Ledger
 from scripts.s3_ingest import S3Ingest
@@ -165,6 +166,20 @@ def run_reconciliation() -> dict:
     if key_rotation_findings:
         log.warning(f"Service account key rotation drift detected: {len(key_rotation_findings)} finding(s)")
     findings.extend(key_rotation_findings)
+
+    # GCP coverage expansion, finding type 3: no new fetch source needed —
+    # both inputs (results["gcp_service_accounts"], results["gcp_iam_bindings"])
+    # are already fetched above, for GCP_SA_KEY_SPRAWL/UNGOVERNED_SERVICE_ACCOUNT
+    # and OVERLY_PERMISSIVE_IAM_BINDING respectively. This is pure new
+    # diff logic on already-fetched data.
+    gcp_drift_findings = check_gcp_identity_map_drift(
+        live_gcp_service_accounts=results["gcp_service_accounts"],
+        gcp_iam_bindings=results["gcp_iam_bindings"],
+        identity_map=identity_map,
+    )
+    if gcp_drift_findings:
+        log.warning(f"GCP identity_map.json drift detected: {len(gcp_drift_findings)} finding(s)")
+    findings.extend(gcp_drift_findings)
 
     log.info(f"Diff complete: {len(findings)} findings")
 
