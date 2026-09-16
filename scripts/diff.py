@@ -515,3 +515,117 @@ def check_gcp_identity_map_drift(
             })
 
     return findings
+
+
+# GCP coverage expansion, finding type 4 (the last of the 4 locked-in
+# finding types): PUBLIC_GCS_BUCKET. allUsers/allAuthenticatedUsers are
+# GCP's own real, documented special IAM member identifiers -- literal
+# strings, no "type:" prefix, unlike user:/serviceAccount:/group:/domain:
+# -- meaning "anyone on the internet" / "any Google account holder"
+# respectively. Not invented vocabulary.
+PUBLIC_GCS_MEMBERS = frozenset({"allUsers", "allAuthenticatedUsers"})
+
+
+def check_public_gcs_buckets(gcp_iam_bindings: list[dict]) -> list[dict]:
+    """
+    PUBLIC_GCS_BUCKET (GCP coverage expansion, finding type 4 -- the
+    last of the 4 locked-in finding types for this effort). Mirrors
+    AWS's S3-public-access concept using GCP's own real "public member"
+    identifiers.
+
+    ## No real bucket exists to validate this against -- confirmed, not assumed
+
+    DENYLIST_ENTRY_28 has ZERO GCS buckets today, confirmed three independent
+    ways before writing any code: `gcloud storage buckets list`, `gsutil
+    ls`, and Cloud Asset Inventory's own `search_all_resources` for
+    `storage.googleapis.com/Bucket` all returned empty, with the Storage
+    API confirmed `ENABLED` on the project (so this is a genuine "nothing
+    here" result, not a permission/API-not-enabled gap). This is the
+    first finding type in this effort with no real resource to validate
+    ANY branch against, positive or negative -- unlike finding type 2
+    (no real USER_MANAGED key, but two real SYSTEM_MANAGED keys proved
+    the negative path) or finding type 3 (both directions had real
+    examples). Explicit decision (see HANDOFF.md): build the real,
+    correct logic and test it entirely via clearly-labeled synthetic
+    fixture data rather than create a real public bucket just to have
+    something to point this at -- this repo's own BUILD_LOG.md documents
+    a real incident from public-bucket exposure before; deliberately not
+    repeating that for a test fixture.
+
+    ## No new fetch, no new dependency -- reuses get_iam_policy_bindings()
+
+    Cloud Asset Inventory's search_all_iam_policies (get_iam_policy_bindings(),
+    finding type 1) is scoped to the whole project with no per-resource-
+    type filtering, and already proven live to surface IAM policies for
+    multiple real resource types uniformly with no special configuration
+    (a project-level policy and a service-account resource-level policy,
+    both returned by the exact same call). GCS buckets are a documented
+    Cloud Asset Inventory-supported resource type for this same API.
+    google-cloud-storage (the direct GCS client library) is not an
+    existing dependency of this project -- adding it just for this one
+    check, when the already-proven, already-installed CAI call plausibly
+    covers it for free, was rejected in favor of reusing what's already
+    proven, consistent with "stay in Cloud Asset Inventory/IAM API
+    free-tier territory." Flagged honestly: this reuse is inferred from
+    CAI's documented resource-type coverage and this session's own
+    established multi-resource-type precedent, NOT independently live-
+    verified against a real bucket's IAM policy on this project, since
+    none exists to verify against.
+
+    ## Deliberately distinct from OVERLY_PERMISSIVE_IAM_BINDING (finding type 1)
+
+    That check flags WHICH role is granted (roles/owner, roles/editor,
+    service-account impersonation roles), regardless of WHO holds it.
+    This check flags WHO holds a binding (allUsers/allAuthenticatedUsers),
+    regardless of WHICH role -- even a narrow, read-only role
+    (roles/storage.objectViewer) granted to allUsers is a real public-
+    exposure risk that OVERLY_PERMISSIVE_IAM_BINDING's role-based
+    classification would never catch, since that role was never in
+    OVERLY_PERMISSIVE_ROLES to begin with. The two checks would only
+    both ever fire on the same binding in the (not currently observed,
+    since no bucket exists) extreme case of an admin-level role granted
+    to allUsers -- expected, complementary overlap if it ever happened,
+    same category already documented for UNGOVERNED_SERVICE_ACCOUNT/
+    GCP_IDENTITY_MAP_DRIFT's overlap on DENYLIST_ENTRY_29.
+
+    No identity_map parameter, unlike every other GCP check here --
+    identity_map.json's schema has no concept of a GCS bucket at all
+    (its gcp_identity field is only ever used for service account
+    emails across every real entry this effort has seen), so there is
+    nothing to resolve through it; the bucket name itself is the
+    identity this finding is about.
+
+    Only resources that look like GCS buckets (name containing
+    "storage.googleapis.com" and "/buckets/", matching GCS's real
+    resource-name convention, "//storage.googleapis.com/projects/_/
+    buckets/<name>") are considered -- the same project-scoped search
+    also returns non-bucket resources (the project itself, service
+    accounts), which must never be misread as bucket findings.
+    """
+    findings = []
+    for binding in gcp_iam_bindings:
+        resource = binding["resource"]
+        if "storage.googleapis.com" not in resource or "/buckets/" not in resource:
+            continue
+
+        member = binding["member"]
+        if member not in PUBLIC_GCS_MEMBERS:
+            continue
+
+        bucket_name = resource.rsplit("/buckets/", 1)[-1]
+        role = binding["role"]
+
+        findings.append({
+            "finding_id": _finding_id(f"{bucket_name}:{role}:{member}", "PUBLIC_GCS_BUCKET"),
+            "finding_type": "PUBLIC_GCS_BUCKET",
+            "identity": bucket_name,
+            "detail": {
+                "bucket": bucket_name,
+                "resource": resource,
+                "member": member,
+                "role": role,
+                "reason": f"Bucket IAM policy grants {role} to {member} -- publicly/broadly exposed",
+            },
+        })
+
+    return findings

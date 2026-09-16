@@ -22,6 +22,7 @@ from scripts.diff import (
     check_overly_permissive_iam_bindings,
     check_service_account_key_rotation_drift,
     check_gcp_identity_map_drift,
+    check_public_gcs_buckets,
 )
 from scripts.ledger import Ledger
 from scripts.s3_ingest import S3Ingest
@@ -180,6 +181,19 @@ def run_reconciliation() -> dict:
     if gcp_drift_findings:
         log.warning(f"GCP identity_map.json drift detected: {len(gcp_drift_findings)} finding(s)")
     findings.extend(gcp_drift_findings)
+
+    # GCP coverage expansion, finding type 4 (last of the 4 locked-in
+    # finding types): also no new fetch source — reuses
+    # results["gcp_iam_bindings"], already fetched above for
+    # OVERLY_PERMISSIVE_IAM_BINDING. No identity_map either — bucket
+    # names aren't a resource type identity_map.json's schema
+    # represents (see check_public_gcs_buckets()'s own docstring).
+    public_bucket_findings = check_public_gcs_buckets(
+        gcp_iam_bindings=results["gcp_iam_bindings"],
+    )
+    if public_bucket_findings:
+        log.warning(f"Public GCS bucket exposure detected: {len(public_bucket_findings)} finding(s)")
+    findings.extend(public_bucket_findings)
 
     log.info(f"Diff complete: {len(findings)} findings")
 

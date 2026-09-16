@@ -1016,3 +1016,39 @@ was caught in this session's own new tests (not production code) before
 calling it done — two tests passed an empty service-account set that
 incidentally triggered an unrelated stale-mapping finding neither was
 checking for. Full suite: `97 passed`.
+
+## GCP Coverage Expansion — Finding Type 4: Public GCS Bucket IAM Check (EFFORT COMPLETE)
+
+Full detail in `HANDOFF.md` (untracked/gitignored, kept locally),
+session 4 — this entry is a pointer. Last of the 4 locked-in finding
+types for this effort; all four are now built, tested, and shipped.
+
+Real finding, different in kind from every prior session: `DENYLIST_ENTRY_28`
+has zero GCS buckets today, confirmed three independent ways
+(`gcloud storage buckets list`, `gsutil ls`, CAI's own
+`search_all_resources`), with the Storage API confirmed enabled — a
+genuine "nothing here," not a permission gap. No real resource exists to
+validate this check's logic against, positive or negative. Stopped and
+asked before proceeding, given this repo's own documented history of a
+real public-bucket-exposure incident — creating a real test bucket with
+a deliberate public binding was a live option, mirroring this project's
+own "plant a real drift fixture" pattern, but a genuinely consequential
+one given that history. Decision: build against synthetic data only, no
+live infra changes.
+
+`check_public_gcs_buckets()` (`scripts/diff.py`) flags `allUsers`/
+`allAuthenticatedUsers` bindings on GCS buckets — GCP's own real,
+prefix-less special member identifiers. Deliberately distinct from
+`OVERLY_PERMISSIVE_IAM_BINDING`: that check flags which role, regardless
+of who; this one flags who, regardless of which role. Reuses
+`get_iam_policy_bindings()`'s already-fetched data — no new fetch, no
+new `GCPClient` method, and (checked, not assumed) no new dependency:
+`google-cloud-storage` isn't installed in this project, and Cloud Asset
+Inventory's already-proven, already-installed `search_all_iam_policies`
+call plausibly covers bucket IAM policies for free, based on its
+documented resource-type coverage and this effort's own established
+multi-resource-type precedent — flagged honestly as the one piece of
+this whole effort not independently live-verified, since no real bucket
+exists to verify against. Confirmed (not assumed) no new
+`test_failure_injection.py` mock was needed by running it unmodified.
+Full suite: `107 passed`.
