@@ -6,6 +6,8 @@ lookup helpers for cross-system identity resolution.
 import json
 import os
 
+PROJECT_ID_TOKEN = "${GCP_LAB_PROJECT_ID}"
+
 class IdentityMap:
     def __init__(self, map_path: str = None):
         if map_path is None:
@@ -14,7 +16,28 @@ class IdentityMap:
             map_path = os.path.join(project_dir, "config", "identity_map.json")
 
         with open(map_path, "r") as f:
-            self._map = json.load(f)
+            raw = f.read()
+
+        # config/identity_map.json stores the lab GCP identity as a
+        # ${GCP_LAB_PROJECT_ID} template token rather than a literal project
+        # ID, so the real value never has to live in a tracked file. Only
+        # import config (which requires the full env) when a map actually
+        # uses the token — fixture-based maps in tests don't, and shouldn't
+        # have to satisfy config's unrelated required vars to load.
+        if PROJECT_ID_TOKEN in raw:
+            try:
+                from scripts.config import config
+                project_id = config.gcp_lab_project_id
+            except KeyError:
+                project_id = None
+            if not project_id:
+                raise RuntimeError(
+                    f"{map_path} references {PROJECT_ID_TOKEN} but "
+                    "GCP_LAB_PROJECT_ID is not set in the environment."
+                )
+            raw = raw.replace(PROJECT_ID_TOKEN, project_id)
+
+        self._map = json.loads(raw)
 
     def all_identities(self) -> dict:
         """Returns the full mapping table."""

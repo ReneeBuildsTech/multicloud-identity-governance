@@ -28,11 +28,12 @@ def identity_map():
     return IdentityMap(map_path=os.path.join(FIXTURES_DIR, "identity_map_fixture.json"))
 
 
-# Real, live data — `gcloud iam service-accounts keys list` and
-# iam_admin_v1.IAMClient.list_service_account_keys(), both run against
-# DENYLIST_ENTRY_28 2026-09-17. Not invented: this is exactly what the real
-# project's two service accounts returned (each holds exactly one key,
-# both Google's own SYSTEM_MANAGED, ~2-year validity window).
+# Structure captured from real output — `gcloud iam service-accounts
+# keys list` and iam_admin_v1.IAMClient.list_service_account_keys(),
+# both run against the lab project on 2026-09-17 (each of its two
+# service accounts holds exactly one key, both Google's own
+# SYSTEM_MANAGED, ~2-year validity window). Identifiers replaced with
+# placeholders below.
 REAL_MIG_LAB_KEY_METADATA = {
     "DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com": [
         {

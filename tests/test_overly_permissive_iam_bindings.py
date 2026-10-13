@@ -22,10 +22,10 @@ def identity_map():
     return IdentityMap(map_path=os.path.join(FIXTURES_DIR, "identity_map_fixture.json"))
 
 
-# Real, live data — gcloud projects get-iam-policy DENYLIST_ENTRY_28 and
-# asset_v1.AssetServiceClient.search_all_iam_policies(scope="projects/
-# DENYLIST_ENTRY_28"), both run 2026-09-17. Not a fixture invented for this
-# test: this is exactly what the real project's IAM policy returned.
+# Structure captured from real output — gcloud projects get-iam-policy
+# and asset_v1.AssetServiceClient.search_all_iam_policies(), both run
+# against the lab project on 2026-09-17. Identifiers (project ID,
+# project number, account emails) replaced with placeholders below.
 REAL_MIG_LAB_BINDINGS = [
     {
         "resource": "//cloudresourcemanager.googleapis.com/projects/DENYLIST_ENTRY_28",

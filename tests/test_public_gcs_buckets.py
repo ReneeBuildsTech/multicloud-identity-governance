@@ -110,8 +110,9 @@ def test_multiple_public_bindings_on_different_buckets_each_produce_a_finding():
 
 
 def test_real_mig_lab_project_produces_zero_findings_since_no_bucket_exists(): # noqa: E501
-    # Real, live data -- confirmed 2026-09-17: DENYLIST_ENTRY_28's only real
-    # IAM bindings (project + one service account, no bucket at all).
+    # Structure captured from real output -- confirmed 2026-09-17: the lab
+    # project's only IAM bindings (project + one service account, no
+    # bucket at all). Identifiers replaced with placeholders below.
     real_mig_lab_bindings = [
         {
             "resource": "//iam.googleapis.com/projects/DENYLIST_ENTRY_28/serviceAccounts/DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com",

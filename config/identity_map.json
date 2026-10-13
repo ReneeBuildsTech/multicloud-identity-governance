@@ -22,6 +22,6 @@
   "orphan-svc": {
     "okta_username": null,
     "aws_iam_user": null,
-    "gcp_identity": "orphan-svc@DENYLIST_ENTRY_28.iam.gserviceaccount.com"
+    "gcp_identity": "orphan-svc@${GCP_LAB_PROJECT_ID}.iam.gserviceaccount.com"
   }
 }

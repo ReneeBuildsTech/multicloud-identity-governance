@@ -20,6 +20,7 @@ import pytest
 
 from scripts.diff import check_gcp_identity_map_drift
 from scripts.identity_map import IdentityMap
+from scripts.config import config
 
 FIXTURES_DIR = os.path.join(os.path.dirname(__file__), "fixtures")
 
@@ -38,31 +39,45 @@ def real_identity_map():
     return IdentityMap()
 
 
-# Real, live data — asset_v1.AssetServiceClient.search_all_iam_policies()
-# and iam_admin_v1.IAMClient.list_service_accounts(), both run against
-# DENYLIST_ENTRY_28 2026-09-17. Not invented.
+# Structure captured from real output — asset_v1.AssetServiceClient.
+# search_all_iam_policies() and iam_admin_v1.IAMClient.list_service_
+# accounts(), both run against the lab project on 2026-09-17.
+#
+# These three constants back the three real_identity_map tests below,
+# which load the actual config/identity_map.json (template-substituted
+# with the real project ID at runtime — see the PII forward-fix). So the
+# service-account email domains here are built from config.gcp_lab_
+# project_id too, instead of a literal: a hardcoded placeholder domain
+# would never match real_identity_map's resolved value and these tests
+# would stop proving anything. The project number and AWS account ID in
+# the WIF principal string are inert placeholders — never compared
+# against anything, see test_principal_set_member_is_never_flagged_as_
+# unmapped below — and the human owner's email is always the standing
+# placeholder, never real, since identity_map.json has no entry for it
+# either way.
+_LAB_PROJECT = config.gcp_lab_project_id
 REAL_MIG_LAB_SERVICE_ACCOUNTS = {
-    "DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
-    "orphan-svc@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
+    f"DENYLIST_ENTRY_29@{_LAB_PROJECT}.iam.gserviceaccount.com",
+    f"orphan-svc@{_LAB_PROJECT}.iam.gserviceaccount.com",
 }
 REAL_MIG_LAB_BINDINGS = [
     {
-        "resource": "//iam.googleapis.com/projects/DENYLIST_ENTRY_28/serviceAccounts/DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
+        "resource": f"//iam.googleapis.com/projects/{_LAB_PROJECT}/serviceAccounts/DENYLIST_ENTRY_29@{_LAB_PROJECT}.iam.gserviceaccount.com",
         "member": "principalSet://iam.googleapis.com/projects/000000000000/locations/global/workloadIdentityPools/mcig-aws-pool/attribute.account_id/123456789012",
         "role": "roles/iam.workloadIdentityUser",
     },
     {
-        "resource": "//cloudresourcemanager.googleapis.com/projects/DENYLIST_ENTRY_28",
-        "member": "serviceAccount:DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
+        "resource": f"//cloudresourcemanager.googleapis.com/projects/{_LAB_PROJECT}",
+        "member": f"serviceAccount:DENYLIST_ENTRY_29@{_LAB_PROJECT}.iam.gserviceaccount.com",
         "role": "roles/cloudasset.viewer",
     },
     {
-        "resource": "//cloudresourcemanager.googleapis.com/projects/DENYLIST_ENTRY_28",
-        "member": "serviceAccount:DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
+        "resource": f"//cloudresourcemanager.googleapis.com/projects/{_LAB_PROJECT}",
+        "member": f"serviceAccount:DENYLIST_ENTRY_29@{_LAB_PROJECT}.iam.gserviceaccount.com",
         "role": "roles/iam.securityReviewer",
     },
     {
-        "resource": "//cloudresourcemanager.googleapis.com/projects/DENYLIST_ENTRY_28",
+        "resource": f"//cloudresourcemanager.googleapis.com/projects/{_LAB_PROJECT}",
         "member": "user:owner@example.com",
         "role": "roles/owner",
     },
@@ -88,7 +103,7 @@ def test_real_mig_lab_project_flags_exactly_the_two_real_unmapped_principals(rea
     identities = {f["identity"] for f in unmapped}
     assert identities == {
         "owner@example.com",
-        "DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
+        f"DENYLIST_ENTRY_29@{_LAB_PROJECT}.iam.gserviceaccount.com",
     }
 
 
