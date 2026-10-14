@@ -12,7 +12,7 @@ Identity governance rarely fails inside one system — it fails in the gaps *bet
 
 After the core reconciliation loop was working, I extended it into the ITDR Wave: a detection-and-response layer with Prometheus/Grafana/Alertmanager observability, a cross-project Athena correlation dashboard shared with `iam-auditor-ai`, and non-human-identity (NHI) governance. In its first live run, the NHI check flagged the reconciliation engine's own GCP service account as ungoverned.
 
-All five sub-waves are complete and merged into `main` (commit `67aa8df`). The closing narrative is in `ADR-010`, and `ADR-009` documents how I verified each step.
+All five sub-waves are complete and merged into `main`. The closing narrative is in `ADR-010`, and `ADR-009` documents how I verified each step.
 
 **Scope:** Okta, AWS, and GCP. Microsoft Entra ID/Azure was part of the original three-plane design, but I deferred it after spending six days on a tenant-creation attempt that was blocked by an undocumented Microsoft policy requiring a paid Entra ID P1/P2 license. Full reasoning: `docs/adr/ADR-006-scope-revision-aws-gcp-first.md`.
 
