@@ -12,6 +12,23 @@
 > originally written, consistent with how this repo handles other settled
 > ADRs (see ADR-001's revision note for the same pattern).
 
+> **Data-accuracy note (2026-10-16):** References below to `okta_siem_logs`
+> as containing "real" session/token events are accurate as far as the
+> events' origin, but the row counts are not distinct-event counts. Rows
+> in this table include substantial duplication — sampled days show
+> roughly 98-99% of rows repeating the same small set of events. The
+> cause: the upstream poller reused the `published` timestamp of its own
+> last event as the `since` value on Okta System Log polling-mode
+> requests, which Okta documents as filtered and ordered by internal
+> persistence time rather than `published`
+> (https://developer.okta.com/docs/reference/system-log-query/), so the
+> same already-seen events kept matching on later polls — not Kinesis
+> Firehose's at-least-once delivery semantics, which this repo's build
+> log originally attributed it to (see `ITDR_WAVE_BUILD_LOG.md`'s own
+> correction note). The table has no event-id column, so a true
+> per-event count isn't possible against it as defined today. Not fixed
+> as of this note.
+
 ## Context
 
 By Phase 4.6, MIG had its own working data lake pipeline: reconciliation

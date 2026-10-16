@@ -201,7 +201,9 @@ effect), but real, minor drift worth closing eventually.
   exists in `okta-aws-siem-stage2` — a working `okta_siem_logs`
   Glue table (45,337 real rows, real session/token event types) already
   successfully joined against MIG's findings once, documented in this
-  file's own P3-correlation entry above.
+  file's own P3-correlation entry above. (This row count is not a
+  distinct-event count — see the data-accuracy note under "Build
+  friction, recorded plainly" below.)
 
 ### Finding: P3's Okta ingestion pipeline is confirmed stopped, not quiet
 
@@ -347,6 +349,25 @@ live)".
   at-least-once delivery semantics) — resolved with an outer
   `SELECT DISTINCT` rather than treated as a MIG-side bug, since it isn't
   one.
+
+  > **Data-accuracy note (2026-10-16):** The "Firehose at-least-once
+  > delivery semantics" explanation above is incomplete. Rows in
+  > `okta_siem_logs` include far more duplication than ordinary
+  > at-least-once redelivery would produce: sampled days show roughly
+  > 98-99% of rows repeating the same small set of events, not new
+  > content, and the "45,337 real rows" figure cited elsewhere in this
+  > file is a row count, not a distinct-event count. The actual cause:
+  > the upstream poller reused the `published` timestamp of its own last
+  > event as the `since` value on Okta System Log polling-mode requests,
+  > which Okta documents as filtered and ordered by internal persistence
+  > time rather than `published`
+  > (https://developer.okta.com/docs/reference/system-log-query/) — so
+  > the same already-seen events kept matching on later polls. The table
+  > has no event-id column, so a true per-event count isn't possible
+  > against it as defined today. The Grafana panel reading this table
+  > is unaffected in practice only because its outer `SELECT DISTINCT`
+  > happens to collapse identical rows — not because the duplication
+  > isn't there. Not fixed as of this note.
 - `terraform plan`/`apply` initially failed on `sns_log_review.tf`'s
   `alert_email` variable, an unrelated pre-existing required variable
   with no stored value anywhere (not in `.tfvars`, not in a `TF_VAR_*`
