@@ -792,7 +792,7 @@ happened to surface together.
 
 Ruled out first: no reboot since 2026-08-17 (`journalctl --list-boots`,
 single continuous boot ID through the investigation date), and
-`loginctl show-user user -p Linger` confirmed `Linger=yes` — so the
+`loginctl show-user $USER -p Linger` confirmed `Linger=yes` — so the
 "systemd --user timer dies after logout without linger" hypothesis,
 the leading suspicion going in, doesn't apply here.
 
@@ -854,9 +854,9 @@ reconciliation service's own exit code) that only tells you the outer
 layer is fine, not the thing you actually care about.
 
 Root cause: two independent local clones of the same GitHub repo exist
-on this host. `/home/user/ReneeBuildsTech.github.io` is used for
+on this host. `~/ReneeBuildsTech.github.io` is used for
 manual portfolio-content edits (via Claude Code sessions) and stayed in
-sync with `origin/main`. `/home/user/site-content-actual` exists
+sync with `origin/main`. `~/site-content-actual` exists
 solely for `generate_status.py` to write `status.json` and auto-commit
 + push — and it never pulled after its initial clone. Every manual edit
 pushed from the other clone (5 commits, 2026-08-10 through 08-28: cert
@@ -919,7 +919,7 @@ surfaced it). Fixed proactively rather than waiting for it to fail
 silently the way the reconcile invocation did for weeks.
 
 Fix: `ExecStart` changed to
-`/home/user/multicloud-identity-governance-NEW/venv/bin/python3 -m scripts.heartbeat`
+`${PROJECT_DIR}/venv/bin/python3 -m scripts.heartbeat`
 — same venv-python convention as the reconcile fix. `systemctl --user
 daemon-reload` + `restart`, confirmed live: `status=0/SUCCESS`, and the
 service's own log output confirms a genuine functional run, not just a

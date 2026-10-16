@@ -8,6 +8,7 @@ Read-only, aggregate + recent-findings summary only.
 """
 import boto3
 import json
+import os
 import subprocess
 import sys
 import time
@@ -20,7 +21,12 @@ ATHENA_WORKGROUP = "primary"
 ATHENA_OUTPUT = f"s3://{config.athena_results_bucket}/"
 AWS_REGION = "us-east-1"
 
-SITE_REPO_DIR = "/home/user/site-content-actual"
+# SITE_CONTENT_DIR: separate repo clone this script writes status.json into,
+# not nested under PROJECT_DIR. Defaults to a sibling of PROJECT_DIR (the
+# layout documented in BUILD_LOG.md) if not overridden.
+SITE_REPO_DIR = os.environ.get("SITE_CONTENT_DIR") or os.path.join(
+    os.path.dirname(config.project_dir), "site-content-actual"
+)
 STATUS_FILE = f"{SITE_REPO_DIR}/status.json"
 
 SUMMARY_QUERY = """
