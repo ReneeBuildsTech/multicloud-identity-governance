@@ -128,7 +128,7 @@ QuickSight / status.json (public status page)
 - **S3 Ingest** (`scripts/s3_ingest.py`) — writes findings to this repo's own bucket as date-partitioned JSON Lines; `review_run()` runs an automated `RECURRING`/`VOLUME_ANOMALY` check against ledger history after every ingest, firing to a dedicated log-review SNS topic; `export_to_shared_lake()` (`ADR-008`) copies findings into P3's shared catalog for cross-project correlation, failing closed (dead-lettered, not raised) if that catalog is unreachable.
 - **Heartbeat** (`scripts/heartbeat.py`) — meta-monitoring layer; fires `RECONCILIATION_STALLED` if no successful run completes within `HEARTBEAT_MAX_HOURS` (12). It catches failures the main pipeline can't detect about itself (auth expiry, timer misconfiguration, a crashed process).
 - **Metrics** (`scripts/metrics.py`) — Prometheus counters/gauges/histograms wrapping `reconcile.py`/`remediate.py`/`alerting.py`'s outcomes, pushed best-effort to a Pushgateway; a metrics outage can never fail the pipeline it's describing.
-- **Status Page Generator** (`scripts/generate_status.py`) — renders `status.json` (finding-type summary, last-run timestamp, recent findings) from Athena data; hooked into `run_reconciliation.sh`, gated on a successful run — a static page, not a Flask app (this repo has no dashboard server).
+- **Status Page Generator** (`scripts/generate_status.py`) — renders `status.json` (finding-type summary, last-run timestamp, recent findings) from Athena data; hooked into `run_reconciliation.sh`, gated on a successful run — a static page, not a Flask app (this repo has no dashboard server). Writes into a separate repo clone, `SITE_CONTENT_DIR` (optional; defaults to a `site-content-actual` sibling of `PROJECT_DIR` if unset — see `.env.example`; if that directory isn't a git clone of the site repo, the script's first `git pull` step fails with git's own error).
 - **AI Risk Narrative** (`scripts/generate_risk_narrative.py`) — Bedrock/Claude-generated narrative extension, gated behind `ENABLE_AI_NARRATIVES`. It's standalone and not part of the core engine.
 - **RBAC Audit** (`k8s/rbac_audit.sh`) — live per-workload RBAC sweep. It reads the live ConfigMap's data, not the source file on disk; checking live state caught a bug in the script's own first draft.
 
@@ -178,7 +178,7 @@ I'd rather list what isn't proven than let a green test count imply it is. Tests
 - **`RemediationEngine` has no production trigger.** Only `tests/test_circuit_breaker.py` instantiates it, and `run_reconciliation.sh` calls only `reconcile.py`. The circuit breaker and `INACTIVE_CREDENTIAL` auto-remediation are tested, but nothing invokes them on a schedule today.
 - **`ADR-004` is out of date against `remediate.py`.** Its statement that Okta deactivation is the sole automated remediation action no longer matches `AUTO_REMEDIATE_TYPES` / `ALERT_ONLY_TYPES`. I've noted this in the ADR's own revision note.
 - **Cross-project correlation hasn't fired a live row yet.** The join (`mcig_governance_findings` ⋈ `iam_auditor_findings`) works and is code-verified, but my lab's flagged identities don't overlap with real IAM users in the shared AWS account.
-- **`okta_siem_logs`** (P3's data, behind the session/token signal panel) **is a static snapshot** through 2026-08-06. That source pipeline is stopped, not just quiet.
+- **`okta_siem_logs`** (P3's data, behind the session/token signal panel) was live, not stopped, until P3's upstream poller was paused on 2026-10-16. Its rows include heavy duplication — measured at 9,828 rows against 26 distinct events over 2026-10-10 through 2026-10-16 — and the panel's own outer `SELECT DISTINCT` is what keeps its output correct despite that. See `ADR-008`'s correction note for the cause; not fixed as of this note.
 - **Live vs. synthetic verification varies by GCP finding type.** Only one of the five below has a fully live-verified positive case:
 
   | Finding type | Positive case | Negative case |
@@ -332,7 +332,7 @@ multicloud-identity-governance/
 | Project | Repo | Relationship |
 |---|---|---|
 | iam-auditor-ai (P4) | [ReneeBuildsTech/iam-auditor-ai](https://github.com/ReneeBuildsTech/iam-auditor-ai) | ITDR Wave peer — shared Alertmanager routing (`keycloak` namespace) and a cross-project Athena correlation dashboard (`mcig_governance_findings` ⋈ `iam_auditor_findings`, hosted in this repo's Grafana). No live correlation rows yet; see Known Limitations. |
-| okta-aws-siem-stage2 (P3) | [ReneeBuildsTech/okta-aws-siem-stage2](https://github.com/ReneeBuildsTech/okta-aws-siem-stage2) | Owns the shared `org-siem-logs` S3 bucket and Glue catalog this repo exports into (`ADR-008`); also the source of the historical Okta session/token signal panel (data through 2026-08-06, confirmed stopped, not live) |
+| okta-aws-siem-stage2 (P3) | [ReneeBuildsTech/okta-aws-siem-stage2](https://github.com/ReneeBuildsTech/okta-aws-siem-stage2) | Owns the shared `org-siem-logs` S3 bucket and Glue catalog this repo exports into (`ADR-008`); also the source of the Okta session/token signal panel — live, not stopped, until its poller was paused on 2026-10-16; rows are duplicate-heavy, see `ADR-008`'s correction note; not fixed as of this note |
 
 **Note on repository history:** History was rewritten before public release to remove environment-specific identifiers.
 
