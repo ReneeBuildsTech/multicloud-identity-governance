@@ -21,7 +21,14 @@ if [ ! -f "$REDACT_CONFIG" ]; then
     echo "FATAL: ${REDACT_CONFIG} not found. Cannot verify redaction rules. Aborting before start." >&2
     exit 1
 fi
+# Required in scripts/.redact_local.sh (local, untracked): REDACT_PARTIAL_LOCALPART,
+# REDACT_FULL_EMAILS, ALLOWLIST_EMAILS, REDACT_MAIL_DOMAIN.
 source "$REDACT_CONFIG"
+if [ -z "${REDACT_MAIL_DOMAIN:-}" ]; then
+    echo "FATAL: REDACT_MAIL_DOMAIN is not set in ${REDACT_CONFIG}. Cannot build the mail-domain redaction rules. Aborting before start." >&2
+    exit 1
+fi
+MAIL_DOMAIN_RE=${REDACT_MAIL_DOMAIN//./\\.}
 
 if ! command -v gitleaks &> /dev/null; then
     echo "FATAL: gitleaks not found. Cannot verify recording is clean. Aborting before start." >&2
@@ -48,7 +55,7 @@ for addr in "${REDACT_FULL_EMAILS[@]}"; do
     sed -i "s/${addr//./\\.}/[REDACTED_EMAIL]/g" "$TMP_FILE"
 done
 
-sed -i -E "s/${REDACT_PARTIAL_LOCALPART}(\+[A-Za-z0-9]+)?@gmail\.com/XDENYLIST_ENTRY_22TOKENSTART\1XDENYLIST_ENTRY_22TOKENEND/gi" "$TMP_FILE"
+sed -i -E "s/${REDACT_PARTIAL_LOCALPART}(\+[A-Za-z0-9]+)?@${MAIL_DOMAIN_RE}/XREDACTEDXTOKENSTART\1XREDACTEDXTOKENEND/gi" "$TMP_FILE"
 
 sed -E \
   -e 's/AKIA[0-9A-Z]{16}/[REDACTED_AWS_ACCESS_KEY]/g' \
@@ -57,7 +64,7 @@ sed -E \
   -e 's/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/[REDACTED_EMAIL]/g' \
   "$TMP_FILE" > "$CAST_FILE"
 
-sed -i -E "s/XDENYLIST_ENTRY_22TOKENSTART(\+[A-Za-z0-9]*)?XDENYLIST_ENTRY_22TOKENEND/[REDACTED]\1@gmail.com/g" "$CAST_FILE"
+sed -i -E "s/XREDACTEDXTOKENSTART(\+[A-Za-z0-9]*)?XREDACTEDXTOKENEND/[REDACTED]\1@${REDACT_MAIL_DOMAIN}/g" "$CAST_FILE"
 
 for i in "${!ALLOWLIST_EMAILS[@]}"; do
     addr="${ALLOWLIST_EMAILS[$i]}"

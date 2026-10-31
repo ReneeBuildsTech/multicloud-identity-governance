@@ -6,7 +6,7 @@
 ## Context
 
 The ITDR Wave (`feature/observability-hardening`) spans two repos — this
-one and `iam-auditor-ai` (P4) — across five sub-waves. Individually, each
+one and `iam-auditor-ai` — across five sub-waves. Individually, each
 sub-wave's build log (`ITDR_WAVE_BUILD_LOG.md` in both repos) records real
 findings, bugs, and root causes as they happened, chronologically. This
 ADR is deliberately not that: it's the retrospective shape of the whole

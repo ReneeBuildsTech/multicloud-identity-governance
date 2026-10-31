@@ -70,7 +70,7 @@ references were always pointing at, written now rather than at the time.
 
 ## Decision
 
-**Export MIG's findings into a second Glue table living in P3's existing
+**Export MIG's findings into a second Glue table living in okta-aws-siem-stage2's existing
 shared catalog, as a downstream copy, not a replacement for MIG's own
 data lake.**
 
@@ -82,12 +82,12 @@ data lake.**
   lifecycle, policy, or existence. The Glue database itself
   (`okta_siem_db`) is referenced by literal name with no data source at
   all, since the Glue Data Catalog is account/region-global and the
-  database already existed, created by P3.
+  database already existed, created by okta-aws-siem-stage2.
 - **Schema**: mirrors MIG's own existing `mcig_findings_db.findings`
   Athena schema (`run_timestamp`, `finding_id`, `finding_type`,
   `identity`, `detail`, `remediated`) rather than inventing a new shape,
   plus exactly one added column, `okta_username`. That addition is the
-  entire reason the table needs to differ from MIG's own: P3's Okta event
+  entire reason the table needs to differ from MIG's own: okta-aws-siem-stage2's Okta event
   stream joins on the raw Okta username, not MIG's internal
   `canonical_id`. `s3_ingest.py::export_to_shared_lake()` resolves it
   per-finding from `identity_map`, and writes `okta_username=null` — not
@@ -113,14 +113,14 @@ data lake.**
   it; it is expanded on below as its own named consequence, not resolved
   here.
 - **The same pattern, extended, not reinvented, in Sub-wave 3**: when
-  `iam-auditor-ai` (P4) needed the same shared-catalog access for its own
+  `iam-auditor-ai` needed the same shared-catalog access for its own
   findings, `shared_lake_export.tf` gained a sibling table,
   `iam_auditor_findings`, in the same `okta_siem_db` database, same
   ownership-boundary shape (literal database name, no new data source
   needed). Its row shape deliberately does **not** match
-  `mcig_governance_findings` — P4's own export writes one JSON object per
+  `mcig_governance_findings` — iam-auditor-ai's own export writes one JSON object per
   scan run with a nested `findings` array, not one line per finding —
-  and changing P4's export format to match MIG's convention was
+  and changing iam-auditor-ai's export format to match MIG's convention was
   considered and explicitly rejected as out of scope for that sub-wave.
   Full detail: `ADR-010-platform-wide-observability.md`, Act 4.
 
@@ -139,8 +139,8 @@ data lake.**
   a broad admin grant, is a real candidate for a future follow-up, not
   something retrofitted here.
 - **Correlation depends on both sides staying healthy independently.**
-  MIG's export can succeed while P3's own ingestion pipeline is stale or
-  stopped (see `ADR-009`'s habit 3 citation — the P3 pipeline was later
+  MIG's export can succeed while okta-aws-siem's own ingestion pipeline is stale or
+  stopped (see `ADR-009`'s habit 3 citation — the okta-aws-siem pipeline was later
   confirmed stopped, not quiet, in Sub-wave 3) — the join being queryable
   says nothing about whether the data on the other side is current. This
   export's own health and the shared dataset's freshness are two
@@ -159,7 +159,7 @@ data lake.**
   `iam_auditor_findings`'s array-per-scan-run shape are permanently
   different, by explicit decision (above). Any future correlation query
   or dashboard panel joining across both must account for that
-  difference (`CROSS JOIN UNNEST(findings)` on the P4 side) rather than
+  difference (`CROSS JOIN UNNEST(findings)` on the iam-auditor-ai side) rather than
   assuming a uniform row shape — documented here so it isn't
   rediscovered as a surprise.
 - **Two records from different points across this repo's multi-session
@@ -168,8 +168,8 @@ data lake.**
   earlier working join — a screenshot captioned "Athena Web Console
   rendering correlated row results proving ADR-008 schema unification
   across project boundaries." A later `BUILD_LOG.md` entry ("Cross-Project
-  Athena Correlation — Root Cause Found and Fixed (P3-Side)") records a
-  real P3-side schema bug found afterward — `okta_siem_logs`'s `actor`
+  Athena Correlation — Root Cause Found and Fixed (okta-aws-siem-stage2 Side)") records a
+  real okta-aws-siem-stage2 side schema bug found afterward — `okta_siem_logs`'s `actor`
   struct was missing `alternateId`, so the join predicate matched nothing
   — and its fix, describing the post-fix re-run as "the first real query
   ever run against the join." This repo's build history spans many
@@ -182,14 +182,14 @@ data lake.**
   real query" phrasing was written without full visibility into the
   earlier session. That ambiguity is left honestly unresolved here rather
   than guessed at. What is independently verifiable and stated with
-  confidence: the P3-side schema defect was real, confirmed via
+  confidence: the okta-aws-siem-stage2 side schema defect was real, confirmed via
   `SHOW CREATE TABLE` and a direct `SELECT` showing `login: null` on every
   row, and the fix's re-run returned genuine matched rows (`guest-frank`,
   matched against real Okta event history).
 - **A separate, later join zero-rowed for an unrelated and fully
   understood reason.** In the ITDR Wave (`ADR-010`, Act 4), the *newer*
-  correlation query — `mcig_governance_findings` joined against P4's
-  `iam_auditor_findings`, not the P3 join discussed above — returned zero
+  correlation query — `mcig_governance_findings` joined against iam-auditor-ai's
+  `iam_auditor_findings`, not the okta-aws-siem-stage2 join discussed above — returned zero
   rows against current lab data, honestly documented as a real data-
   overlap gap (this lab's flagged identities don't currently exist as
   real IAM users in the shared AWS account), not a defect in either

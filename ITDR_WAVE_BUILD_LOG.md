@@ -1,6 +1,6 @@
 # ITDR Wave — Build Log
 
-Dedicated wave build log per CLAUDE.md's convention (separate from this repo's own `BUILD_LOG.md`). Covers Sub-wave 1 (Foundation) for `multicloud-identity-governance` (MIG). `iam-auditor-ai` (P4) gets its own copy of this same log for its own pass.
+Dedicated wave build log per CLAUDE.md's convention (separate from this repo's own `BUILD_LOG.md`). Covers Sub-wave 1 (Foundation) for `multicloud-identity-governance` (MIG). `iam-auditor-ai` gets its own copy of this same log for its own pass.
 
 Branch: `feature/observability-hardening`.
 
@@ -201,11 +201,11 @@ effect), but real, minor drift worth closing eventually.
   exists in `okta-aws-siem-stage2` — a working `okta_siem_logs`
   Glue table (45,337 real rows, real session/token event types) already
   successfully joined against MIG's findings once, documented in this
-  file's own P3-correlation entry above. (This row count is not a
+  file's own okta-aws-siem-stage2 correlation entry above. (This row count is not a
   distinct-event count — see the data-accuracy note under "Build
   friction, recorded plainly" below.)
 
-### Finding: P3's Okta ingestion pipeline is confirmed stopped, not quiet
+### Finding: okta-aws-siem's Okta ingestion pipeline is confirmed stopped, not quiet
 
 A separate, flaggable finding from the correlation-anchor investigation —
 infrastructure that worked, was used successfully once (the documented
@@ -230,7 +230,7 @@ investigation:
 
 **Decision**: reuse `okta_siem_logs` as-is, explicitly labeled as a
 historical snapshot (data through 2026-08-06), not a live feed. Reviving
-P3's poller is out of scope for this sub-wave — that's P3's own
+okta-aws-siem's poller is out of scope for this sub-wave — that's okta-aws-siem's own
 maintenance, not ITDR Wave. Every panel/query using this table carries
 the label in its own title, not just in this doc (see the Grafana panel
 below).
@@ -266,7 +266,7 @@ Both namespaces' real routing confirmed end-to-end.
 ### Built and verified live: cross-project correlation dashboard
 
 **Data layer**: `terraform/shared_lake_export.tf` gained a sibling
-`aws_glue_catalog_table.iam_auditor_findings` for P4's existing
+`aws_glue_catalog_table.iam_auditor_findings` for iam-auditor-ai's existing
 `source=iam-auditor/...` S3 prefix. Deliberately a different row shape
 from `mcig_governance_findings` — documented in the `.tf` file itself,
 not left as an unexplained inconsistency: this project's own export is
@@ -282,7 +282,7 @@ Applied with `terraform apply -target=aws_glue_catalog_table.iam_auditor_finding
 with this table): `Apply complete! Resources: 1 added, 0 changed, 0 destroyed.`
 
 **A real data anomaly found and explained, not hidden**: the first test
-query returned `NULL` for `severity`/`findingtype` on older P4 records.
+query returned `NULL` for `severity`/`findingtype` on older iam-auditor-ai records.
 Traced to a real cause, not a schema bug: `iam-auditor-ai`'s commit
 `b5f3f32` (2026-08-10) is when `Severity` computation was *first added*
 to `risk_scorer.py` at all ("risk_scorer.py never actually computed this
@@ -293,8 +293,8 @@ most-recent (post-fix) partition is correctly typed
 (`severity=CRITICAL`, `findingtype=policy`, etc.).
 
 **The correlation query itself, run for real**: joins
-`mcig_governance_findings` against P4's credential findings (matching on
-`identity` as a substring of P4's `PolicyName`, since
+`mcig_governance_findings` against iam-auditor-ai's credential findings (matching on
+`identity` as a substring of iam-auditor-ai's `PolicyName`, since
 `score_credentials()` embeds the username there —
 `f'IAM User: {username} (credential hygiene)'` — rather than in a clean
 separate column). Real execution, **zero rows** — exactly the documented
@@ -387,7 +387,7 @@ live)".
 1. Cross-project correlation has zero live-fired examples — real
    capability, unverified in production (above).
 2. `okta_siem_logs` is a static historical snapshot (through
-   2026-08-06), not a live feed — P3's poller is confirmed stopped and
+   2026-08-06), not a live feed — okta-aws-siem's poller is confirmed stopped and
    not being revived here (above).
 3. Alertmanager routing is now live for both namespaces, but no actual
    notification receiver (email/Slack/etc.) was configured on the shared

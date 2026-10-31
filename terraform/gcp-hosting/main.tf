@@ -26,9 +26,9 @@ provider "google" {
   region  = var.region
 }
 
-# Cloudflare provider — credentials sourced from environment variable
-# CLOUDFLARE_API_TOKEN must be set in shell before running terraform
-# Retrieved from AWS Secrets Manager in the pre-Terraform setup block below
+# Cloudflare provider — the token comes from the Terraform variable
+# cloudflare_api_token, supplied at apply time (for example TF_VAR_cloudflare_api_token)
+# and is retrieved from AWS Secrets Manager in the pre-Terraform setup block below
 provider "cloudflare" {
   api_token = var.cloudflare_api_token
 }

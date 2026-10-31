@@ -80,6 +80,8 @@ Concretely, for the initial build:
   clearly marked future-phase section rather than removed, to preserve the
   existing analysis for when Phase 7 begins
 
+  > **Correction (2026-10-31):** `THREAT_MODEL.md` is not in this repository.
+
 ## Naming
 
 The project is renamed from `entra-multicloud-governance` to
@@ -102,6 +104,8 @@ license-purchase gate on the existing one):
   Conditional Access, B2B guests) as documented in
   `SC300_Multicloud_Walkthrough_v3.md`, which remains valid reference
   material for this future work
+
+  > **Correction (2026-10-31):** `SC300_Multicloud_Walkthrough_v3.md` is not part of this repository.
 - Re-promote canonical source of truth from Okta back to Entra ID per the
   original ADR-001 rationale, or explicitly decide to keep Okta as canonical
   and treat Entra ID as a reconciled plane like AWS/GCP — this decision

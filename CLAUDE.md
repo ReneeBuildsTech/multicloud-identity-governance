@@ -23,14 +23,14 @@ future, unprioritized add-on, not part of the core project.
 
 ## Current initiative: ITDR Wave — COMPLETE
 Platform-wide Observability & Response enhancement spanning this repo and
-`iam-auditor-ai` (P4). All 5 sub-waves closed; see `ADR-010-platform-wide-observability.md`
+`iam-auditor-ai`. All 5 sub-waves closed; see `ADR-010-platform-wide-observability.md`
 for the wave's closing narrative and `ADR-009-verification-methodology.md`
 for the verification discipline applied throughout. Named gaps were
 carried forward on purpose (not hidden) — see ADR-010's Consequences
 section — so "complete" means the scoped work closed, not that every
 adjacent gap was fixed.
 
-Branch: `feature/observability-hardening`
+Branch: `feature/observability-hardening` (merged into `main`)
 
 Sub-wave sequence (all closed, kept here as a historical record):
 1. Foundation — Grafana/Prometheus, Ansible-as-code provisioning,
@@ -53,5 +53,5 @@ Sub-wave sequence (all closed, kept here as a historical record):
   friction in the summary
 
 ## Related repos
-- `iam-auditor-ai` (P4) — paired repo for ITDR Wave cross-project work
+- `iam-auditor-ai` — paired repo for ITDR Wave cross-project work
 - [FILL] other related repo links as needed

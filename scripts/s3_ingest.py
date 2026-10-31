@@ -77,7 +77,7 @@ class S3Ingest:
         self, run_timestamp: str, findings: list[dict], identity_map: "IdentityMap" = None
     ) -> str:
         """
-        Exports findings into P3's shared org-siem-logs data lake as a
+        Exports findings into okta-aws-siem-stage2's shared org-siem-logs data lake as a
         separate Glue table (okta_siem_db.mcig_governance_findings — see
         ADR-008), alongside this project's own dedicated bucket. This is a
         downstream copy for cross-project Athena correlation, not the
@@ -85,7 +85,7 @@ class S3Ingest:
         authoritative regardless of whether this export succeeds.
 
         Each record adds okta_username, resolved from identity_map, since
-        P3's Okta event stream joins on the raw Okta username, not this
+        okta-aws-siem's Okta event stream joins on the raw Okta username, not this
         project's internal canonical_id. Findings whose identity doesn't
         resolve to a mapped okta_username (e.g. ORPHANED_ACCOUNT findings,
         which by definition often lack one) still export with

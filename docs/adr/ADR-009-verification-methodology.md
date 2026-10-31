@@ -15,7 +15,7 @@ this portfolio's history — `keycloak-iam-lab`
 (`docs/adr/0001-verification-methodology.md`) — and this one follows their
 structure deliberately rather than inventing a new format: five
 verification habits, each grounded in a real, cited instance from this
-repo's own build logs, not asserted in the abstract. `iam-auditor-ai` (P4)
+repo's own build logs, not asserted in the abstract. `iam-auditor-ai`
 gets its own sibling ADR for this same wave, grounded in its own examples
 (`docs/adr/ADR-001-verification-methodology.md` in that repo).
 
@@ -100,7 +100,7 @@ Data that worked once and infrastructure that's merely quiet are not the
 same as data and infrastructure that are still live — confirmed directly,
 not inferred from a prior success.
 
-- **The P3 Okta-ingestion pipeline, confirmed stopped, not quiet**
+- **The okta-aws-siem Okta-ingestion pipeline, confirmed stopped, not quiet**
   (Sub-wave 3): before building a cross-project session/token correlation
   panel on `okta_siem_logs`, three independent live signals were checked:
   no poller Lambda exists in the account (`aws lambda list-functions`

@@ -1,8 +1,8 @@
 # Multicloud Identity Governance & Entitlement Engine
 
 > **Portfolio context:** Part of the [ReneeBuilds Identity & Compliance Platform](https://reneebuilds.com).
-> Paired with [iam-auditor-ai (P4)](https://github.com/ReneeBuildsTech/iam-auditor-ai) for the ITDR Wave: shared observability, shared Alertmanager routing, and a cross-project Athena correlation dashboard.
-> Exports findings into the same shared data lake consumed by [okta-aws-siem-stage2 (P3)](https://github.com/ReneeBuildsTech/okta-aws-siem-stage2).
+> Paired with [iam-auditor-ai](https://github.com/ReneeBuildsTech/iam-auditor-ai) for the ITDR Wave: shared observability, shared Alertmanager routing, and a cross-project Athena correlation dashboard.
+> Exports findings into the same shared data lake consumed by [okta-aws-siem-stage2](https://github.com/ReneeBuildsTech/okta-aws-siem-stage2).
 
 ---
 
@@ -26,7 +26,7 @@ This repo has zero Azure coverage. The paired `iam-auditor-ai` repo adds Azure R
 - **Cross-project ITDR correlation** — a shared Athena catalog joins this repo's findings against `iam-auditor-ai`'s. No live rows have fired yet (see Known Limitations).
 - **NHI governance** — `UNGOVERNED_SERVICE_ACCOUNT` extends the entitlement engine to GCP service accounts, GCP-only by design; its live-fire proof was catching the reconciliation engine's *own* service account as ungoverned
 - **Public status page** — static, no-auth, Athena-backed (`generate_status.py`), deployed to GCS via a WIF-federated GitHub Actions pipeline — separate infrastructure from the governance engine itself
-- **Optional AI risk narrative** — Bedrock/Claude-generated findings narratives (`generate_risk_narrative.py`), standalone and toggleable; not wired into the core engine
+- **Optional AI risk narrative** — Bedrock/Claude-generated findings narratives (`generate_risk_narrative.py`), standalone and run on demand; not wired into the core engine
 
 ---
 
@@ -60,7 +60,7 @@ There's no standalone threat model document for MIG. This section is drawn from 
 │                        RHEL 10 VM · Python 3.12                         │
 │                                                                         │
 │  reconcile.py (systemd timer, every 6h)                                 │
-│  6 concurrent sources: okta · aws · gcp ·                               │
+│  6 sources, 3 in parallel: okta · aws · gcp ·                           │
 │  gcp_service_accounts · gcp_iam_bindings · gcp_key_metadata             │
 │       │                                                                 │
 │       ▼                                                                 │
@@ -125,11 +125,11 @@ QuickSight / status.json (public status page)
 - **Ledger** (`scripts/ledger.py`) — SQLite persistence; idempotent on a `run_timestamp + finding_id` composite key (adapted from a pattern originally written for a different mechanism; see `ADR-002`'s adaptation note); bounded queries (`get_recent_findings`, `get_occurrences_for_finding`) added specifically to back the automated log-review path without an unbounded table scan on every run.
 - **Remediation Engine** (`scripts/remediate.py`) — only `INACTIVE_CREDENTIAL` is auto-remediated (it deletes an already-inactive AWS access key). `ORPHANED_ACCOUNT`, `MISSING_MFA`, `GCP_SA_KEY_SPRAWL`, and `IDENTITY_MAP_DRIFT` are alert-only. `UNGOVERNED_SERVICE_ACCOUNT` and the four GCP coverage-expansion types aren't in either set (see Known Limitations). A circuit breaker (`ADR-007`, default threshold 5) halts *all* auto-remediation for a run and fires a distinct `CIRCUIT_BREAKER_TRIPPED` alert if candidates exceed it. **`ADR-004`'s original text describes Okta deactivation as the sole automated action, which no longer matches this code; see the revision note in `ADR-004`.** This engine also has no production trigger yet (see Known Limitations).
 - **Alerting** (`scripts/alerting.py`) — `publish_with_deadletter()` wraps every SNS publish; a failure is dead-lettered to a local JSON Lines file and logged rather than crashing a run mid-report.
-- **S3 Ingest** (`scripts/s3_ingest.py`) — writes findings to this repo's own bucket as date-partitioned JSON Lines; `review_run()` runs an automated `RECURRING`/`VOLUME_ANOMALY` check against ledger history after every ingest, firing to a dedicated log-review SNS topic; `export_to_shared_lake()` (`ADR-008`) copies findings into P3's shared catalog for cross-project correlation, failing closed (dead-lettered, not raised) if that catalog is unreachable.
+- **S3 Ingest** (`scripts/s3_ingest.py`) — writes findings to this repo's own bucket as date-partitioned JSON Lines; `review_run()` runs an automated `RECURRING`/`VOLUME_ANOMALY` check against ledger history after every ingest, firing to a dedicated log-review SNS topic; `export_to_shared_lake()` (`ADR-008`) copies findings into okta-aws-siem-stage2's shared catalog for cross-project correlation, failing closed (dead-lettered, not raised) if that catalog is unreachable.
 - **Heartbeat** (`scripts/heartbeat.py`) — meta-monitoring layer; fires `RECONCILIATION_STALLED` if no successful run completes within `HEARTBEAT_MAX_HOURS` (12). It catches failures the main pipeline can't detect about itself (auth expiry, timer misconfiguration, a crashed process).
 - **Metrics** (`scripts/metrics.py`) — Prometheus counters/gauges/histograms wrapping `reconcile.py`/`remediate.py`/`alerting.py`'s outcomes, pushed best-effort to a Pushgateway; a metrics outage can never fail the pipeline it's describing.
-- **Status Page Generator** (`scripts/generate_status.py`) — renders `status.json` (finding-type summary, last-run timestamp, recent findings) from Athena data; hooked into `run_reconciliation.sh`, gated on a successful run — a static page, not a Flask app (this repo has no dashboard server). Writes into a separate repo clone, `SITE_CONTENT_DIR` (optional; defaults to a `site-content-actual` sibling of `PROJECT_DIR` if unset — see `.env.example`; if that directory isn't a git clone of the site repo, the script's first `git pull` step fails with git's own error).
-- **AI Risk Narrative** (`scripts/generate_risk_narrative.py`) — Bedrock/Claude-generated narrative extension, gated behind `ENABLE_AI_NARRATIVES`. It's standalone and not part of the core engine.
+- **Status Page Generator** (`scripts/generate_status.py`) — renders `status.json` (finding-type summary, last-run timestamp, recent findings) from Athena data; hooked into `run_reconciliation.sh`, gated on a successful run — a static page, not a Flask app (this repo has no dashboard server). Writes into a separate repo clone, `SITE_CONTENT_DIR` (optional; defaults to a `site-content-actual` sibling of `PROJECT_DIR` if unset — see `.env.example`; if that directory isn't a git clone of the site repo, the script's first `git pull` step fails with git's own error). The script then commits and pushes the regenerated `status.json` to that clone's origin `main` (`scripts/generate_status.py:149`).
+- **AI Risk Narrative** (`scripts/generate_risk_narrative.py`) — Bedrock/Claude-generated narrative extension, run on demand; the reconciliation run does not call it. It's standalone and not part of the core engine.
 - **RBAC Audit** (`k8s/rbac_audit.sh`) — live per-workload RBAC sweep. It reads the live ConfigMap's data, not the source file on disk; checking live state caught a bug in the script's own first draft.
 
 ---
@@ -143,13 +143,13 @@ QuickSight / status.json (public status page)
 | Persistence | SQLite (`db/`) | Idempotent composite-key ledger; no RDS dependency for a single-host pipeline |
 | IaC (identity federation) | Terraform (`terraform/wif/`) | GCP Workload Identity Federation pool/provider — the AWS `DENYLIST_ENTRY_27` identity authenticates to GCP with no long-lived GCP service account key |
 | IaC (hosting) | Terraform (`terraform/gcp-hosting/`) | GCS static site + Cloudflare DNS/SSL/security-headers ruleset + WIF-federated GitHub Actions deploy |
-| IaC (shared data lake) | Terraform (`terraform/shared_lake_export.tf`, `terraform/sns_log_review.tf`) | Glue table in P3's shared catalog (`ADR-008`); dedicated log-review SNS topic |
+| IaC (shared data lake) | Terraform (`terraform/shared_lake_export.tf`, `terraform/sns_log_review.tf`) | Glue table in okta-aws-siem-stage2's shared catalog (`ADR-008`); dedicated log-review SNS topic |
 | Analytics | AWS Glue + Athena | Own dedicated table (`mcig_findings_db.findings`) plus a shared table (`mcig_governance_findings`) for cross-project correlation |
 | Observability | Prometheus + Grafana + Pushgateway (k3s) | Host-side pipeline has no in-cluster workload to scrape directly; Pushgateway bridges the gap |
 | Alerting routing | Shared Alertmanager (`keycloak` namespace, same cluster) | Same shared instance `iam-auditor-ai`'s Prometheus also routes to |
 | IaC (observability) | Ansible (`kubernetes.core.k8s`) | Dashboards + alerting rules provisioned as code, not manual `kubectl`/ConfigMap edits |
 | Scheduler | systemd user timer (6h cadence, `Persistent=true`) | Catches up on missed runs; `loginctl linger` keeps it running when logged out |
-| AI (optional) | Amazon Bedrock — Claude | Standalone risk-narrative extension, gated behind `ENABLE_AI_NARRATIVES`, never blocking the core engine |
+| AI (optional) | Amazon Bedrock — Claude | Standalone risk-narrative extension, run on demand and not called by the reconciliation run, never blocking the core engine |
 | Runtime | RHEL 10 VM | Same host as `iam-auditor-ai`, `keycloak-iam-lab`, and other portfolio projects sharing the k3s cluster |
 
 ---
@@ -178,7 +178,7 @@ I'd rather list what isn't proven than let a green test count imply it is. Tests
 - **`RemediationEngine` has no production trigger.** Only `tests/test_circuit_breaker.py` instantiates it, and `run_reconciliation.sh` calls only `reconcile.py`. The circuit breaker and `INACTIVE_CREDENTIAL` auto-remediation are tested, but nothing invokes them on a schedule today.
 - **`ADR-004` is out of date against `remediate.py`.** Its statement that Okta deactivation is the sole automated remediation action no longer matches `AUTO_REMEDIATE_TYPES` / `ALERT_ONLY_TYPES`. I've noted this in the ADR's own revision note.
 - **Cross-project correlation hasn't fired a live row yet.** The join (`mcig_governance_findings` ⋈ `iam_auditor_findings`) works and is code-verified, but my lab's flagged identities don't overlap with real IAM users in the shared AWS account.
-- **`okta_siem_logs`** (P3's data, behind the session/token signal panel) was live, not stopped, until P3's upstream poller was paused on 2026-10-16. Its rows include heavy duplication — measured at 9,828 rows against 26 distinct events over 2026-10-10 through 2026-10-16 — and the panel's own outer `SELECT DISTINCT` is what keeps its output correct despite that. See `ADR-008`'s correction note for the cause; not fixed as of this note.
+- **`okta_siem_logs`** (okta-aws-siem-stage2's data, behind the session/token signal panel) was live, not stopped, until okta-aws-siem's upstream poller was paused on 2026-10-16. Its rows include heavy duplication — measured at 9,828 rows against 26 distinct events over 2026-10-10 through 2026-10-16 — and the panel's own outer `SELECT DISTINCT` is what keeps its output correct despite that. See `ADR-008`'s correction note for the cause; not fixed as of this note.
 - **Live vs. synthetic verification varies by GCP finding type.** Only one of the five below has a fully live-verified positive case:
 
   | Finding type | Positive case | Negative case |
@@ -224,7 +224,7 @@ pip install -r requirements.txt -r requirements-dev.txt   # dev file: pytest, ne
 # 4. Configure
 cp .env.example .env
 # Required vars include AWS_REGION, AWS_ACCOUNT_ID, S3_DATA_LAKE_BUCKET,
-# OKTA_DOMAIN, OKTA_SECRET_ARN, GCP_LAB_PROJECT_ID, GCP_SECRET_ARN,
+# OKTA_ORG_URL, OKTA_SECRET_ARN, GCP_LAB_PROJECT_ID, GCP_SECRET_ARN,
 # GLUE_DATABASE, ATHENA_RESULTS_BUCKET — see .env.example for the full list
 
 # 5. Terraform — applied as separate concerns, not one root module
@@ -285,7 +285,7 @@ multicloud-identity-governance/
 ├── scripts/
 │   ├── identity_map.py             # Static map ↔ live-source resolution
 │   ├── diff.py                     # Core comparison logic — 10 finding types (two with subtypes)
-│   ├── reconcile.py                # Orchestration entrypoint — 6 concurrent sources
+│   ├── reconcile.py                # Orchestration entrypoint — 6 sources, 3 in parallel
 │   ├── remediate.py                # Circuit-breaker-gated remediation (1 auto type, 4 alert-only;
 │   │                                # 5 types unhandled — see Known Limitations)
 │   ├── ledger.py                   # SQLite persistence — idempotent composite key
@@ -331,8 +331,8 @@ multicloud-identity-governance/
 
 | Project | Repo | Relationship |
 |---|---|---|
-| iam-auditor-ai (P4) | [ReneeBuildsTech/iam-auditor-ai](https://github.com/ReneeBuildsTech/iam-auditor-ai) | ITDR Wave peer — shared Alertmanager routing (`keycloak` namespace) and a cross-project Athena correlation dashboard (`mcig_governance_findings` ⋈ `iam_auditor_findings`, hosted in this repo's Grafana). No live correlation rows yet; see Known Limitations. |
-| okta-aws-siem-stage2 (P3) | [ReneeBuildsTech/okta-aws-siem-stage2](https://github.com/ReneeBuildsTech/okta-aws-siem-stage2) | Owns the shared `org-siem-logs` S3 bucket and Glue catalog this repo exports into (`ADR-008`); also the source of the Okta session/token signal panel — live, not stopped, until its poller was paused on 2026-10-16; rows are duplicate-heavy, see `ADR-008`'s correction note; not fixed as of this note |
+| iam-auditor-ai | [ReneeBuildsTech/iam-auditor-ai](https://github.com/ReneeBuildsTech/iam-auditor-ai) | ITDR Wave peer — shared Alertmanager routing (`keycloak` namespace) and a cross-project Athena correlation dashboard (`mcig_governance_findings` ⋈ `iam_auditor_findings`, hosted in this repo's Grafana). No live correlation rows yet; see Known Limitations. |
+| okta-aws-siem-stage2 | [ReneeBuildsTech/okta-aws-siem-stage2](https://github.com/ReneeBuildsTech/okta-aws-siem-stage2) | Owns the shared `org-siem-logs` S3 bucket and Glue catalog this repo exports into (`ADR-008`); also the source of the Okta session/token signal panel — live, not stopped, until okta-aws-siem's poller was paused on 2026-10-16; rows are duplicate-heavy, see `ADR-008`'s correction note; not fixed as of this note |
 
 **Note on repository history:** History was rewritten before public release to remove environment-specific identifiers.
 

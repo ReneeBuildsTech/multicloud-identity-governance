@@ -656,15 +656,15 @@ Recording two open items plainly rather than leaving them implicit:
    — but that fallback path is untested too. Both items need a live
    verification pass before this feature can be called done.
 
-## Cross-Project Athena Correlation — Root Cause Found and Fixed (P3-Side)
+## Cross-Project Athena Correlation — Root Cause Found and Fixed (okta-aws-siem-stage2 Side)
 
-The zero-row join between `mcig_governance_findings` and P3's
+The zero-row join between `mcig_governance_findings` and okta-aws-siem-stage2's
 `okta_siem_logs` (blocked at Handoff v6 §0) traced to a schema gap in
-P3's own Glue table, not anything in this project's export path.
+okta-aws-siem-stage2's own Glue table, not anything in this project's export path.
 
 Real Okta System Log events carry the actor's identity in
 `actor.alternateId` — there is no `actor.login` field in Okta's actual
-schema. P3's `okta_siem_logs` table was defined with `actor struct<login,
+schema. okta-aws-siem-stage2's `okta_siem_logs` table was defined with `actor struct<login,
 displayName>`, missing `alternateId` entirely. With
 `org.openx.data.jsonserde.JsonSerDe`, a declared struct field with no
 matching JSON key deserializes to `NULL` silently, rather than erroring —
@@ -674,7 +674,7 @@ via `SHOW CREATE TABLE`, then via `SELECT actor ... LIMIT 5` showing
 `login: null` on every row even post-fix, alongside a correctly populated
 `alternateid`.
 
-This is a pre-existing gap in P3, unrelated to `s3_ingest.py`,
+This is a pre-existing gap in okta-aws-siem-stage2, unrelated to `s3_ingest.py`,
 `identity_map.json` resolution, or `shared_lake_export.tf`'s partition
 config — all of which were re-verified correct during this investigation
 and needed no changes. Confirms ADR-008's original caution about not
