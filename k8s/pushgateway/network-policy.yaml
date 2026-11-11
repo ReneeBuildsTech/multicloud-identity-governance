@@ -12,7 +12,7 @@
 #
 # Test performed: `tcpdump -i any -n "port 9091 or port 30091"` while
 # curl-POSTing to both http://127.0.0.1:30091/... and
-# http://DENYLIST_ENTRY_24:30091/... (the NodePort, from the same VM the k3s
+# http://<node-ip>:30091/... (the NodePort, from the same VM the k3s
 # node runs on). Both arrived at the pod's veth as
 # `10.42.0.1.<srcport> > 10.42.0.107.9091` — i.e. SNAT'd to 10.42.0.1, the
 # cni0 bridge gateway address, regardless of which host-side address was

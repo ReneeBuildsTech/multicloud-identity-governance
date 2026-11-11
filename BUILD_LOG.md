@@ -32,7 +32,7 @@ the eventual blog post series, particularly the "derailment" post.
 ## Day 3–4 — Root Cause Identified
 
 - Microsoft Copilot support chat confirmed the subscription
-  (`DENYLIST_ENTRY_25`) was `Enabled` on the backend —
+  (`<subscription-id>`) was `Enabled` on the backend —
   ruled out a stale/broken subscription
 - An in-portal notice surfaced: *"Customers must own a paid license to
   create Microsoft Entra Workforce tenant"* — this was the actual root
@@ -312,7 +312,7 @@ Glue/Athena registration) is now fully complete.
 ## Drift Subject Refreshed for Phase 4.11 Recording
 orphan-drift-user's original access key was already remediated (deleted)
 during Phase 4.5 testing. Created a fresh access key and immediately
-deactivated it (DENYLIST_ENTRY_26) to restore a genuine
+deactivated it (<access-key-id>) to restore a genuine
 INACTIVE_CREDENTIAL finding for the master asciinema recording, so the
 demo shows real detection and remediation rather than a replay of
 already-resolved findings.

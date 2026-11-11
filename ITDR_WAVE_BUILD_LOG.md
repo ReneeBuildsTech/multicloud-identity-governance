@@ -19,7 +19,7 @@ Branch: `feature/observability-hardening`.
 The plan's working assumption — that `externalTrafficPolicy: Local` on a
 single-node cluster would preserve the real client IP (loopback or the VM's LAN IP) for the Pushgateway's NodePort — was wrong, and was tested live rather than shipped on faith.
 
-Test: `tcpdump -i any -n "port 9091 or port 30091"` while curl-POSTing to both `http://127.0.0.1:30091/...` and `http://DENYLIST_ENTRY_24:30091/...`
+Test: `tcpdump -i any -n "port 9091 or port 30091"` while curl-POSTing to both `http://127.0.0.1:30091/...` and `http://<node-ip>:30091/...`
 from the same VM the k3s node runs on. Both arrived at the pod's veth as `10.42.0.1.<srcport> > 10.42.0.107.9091` — SNAT'd to `10.42.0.1`, the cni0 bridge gateway address, regardless of which host-side address was used.
 
 Root cause: `externalTrafficPolicy: Local`'s SNAT-skip guarantee is specifically about traffic arriving from a genuinely external network

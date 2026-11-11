@@ -56,7 +56,7 @@ ansible-playbook -i ansible/inventory/hosts.ini \
 
 # 3. Point host-side scripts at the Pushgateway (NodePort, since the
 #    scripts run on this same VM, outside the cluster):
-export PUSHGATEWAY_URL="http://DENYLIST_ENTRY_24:30091"
+export PUSHGATEWAY_URL="http://<node-ip>:30091"
 ```
 
 `ansible_python_interpreter=/usr/bin/python3` is pinned explicitly in
