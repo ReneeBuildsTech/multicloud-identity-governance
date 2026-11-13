@@ -957,8 +957,7 @@ suite: `python -m pytest tests/ -q` → `78 passed`.
 
 Also found and fixed this session, on request (see `HANDOFF.md` for full
 detail): `config/identity_map.json`'s `orphan-svc` entry still referenced
-the pre-rename lab project ID (`<gcp-project-id>`), not the current
-`<gcp-project-id>` — a real, live drift bug that would presently have caused
+the pre-rename lab project ID, not the current one — a real, live drift bug that would presently have caused
 a false `UNGOVERNED_SERVICE_ACCOUNT` finding. Updated to the real, live
 service account email (`orphan-svc@<gcp-project-id>.iam.gserviceaccount.com`,
 re-verified against live `gcloud` output). Test fixtures (their own,
