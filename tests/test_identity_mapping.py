@@ -13,7 +13,7 @@ import json
 import os
 import pytest
 
-from scripts.identity_map import IdentityMap, PROJECT_ID_TOKEN
+from scripts.identity_map import IdentityMap, PROJECT_ID_TOKEN, ADMIN_IAM_USER_TOKEN
 from scripts.config import config
 
 FIXTURES_DIR = os.path.join(os.path.dirname(__file__), "fixtures")
@@ -95,6 +95,7 @@ def test_real_map_template_substitution_is_byte_identical_to_manual_expansion():
 
     expected_map = json.loads(
         raw_template.replace(PROJECT_ID_TOKEN, config.gcp_lab_project_id)
+        .replace(ADMIN_IAM_USER_TOKEN, config.lab_admin_iam_user)
     )
     loaded_map = IdentityMap(map_path=REAL_MAP_PATH).all_identities()
 
@@ -107,6 +108,23 @@ def test_real_map_template_substitution_is_byte_identical_to_manual_expansion():
 def test_real_map_raises_clearly_when_project_id_unresolved(monkeypatch):
     monkeypatch.setattr(config, "gcp_lab_project_id", "")
     with pytest.raises(RuntimeError, match="GCP_LAB_PROJECT_ID"):
+        IdentityMap(map_path=REAL_MAP_PATH)
+
+
+def test_real_map_expands_admin_iam_user_token(monkeypatch):
+    monkeypatch.setattr(config, "lab_admin_iam_user", "<iam-admin-user>")
+    with open(REAL_MAP_PATH, "r") as f:
+        assert ADMIN_IAM_USER_TOKEN in f.read()
+
+    loaded = IdentityMap(map_path=REAL_MAP_PATH)
+
+    assert loaded.get("admin-user")["aws_iam_user"] == "<iam-admin-user>"
+    assert loaded.find_by_aws_iam_user("<iam-admin-user>") == "admin-user"
+
+
+def test_real_map_raises_clearly_when_admin_iam_user_unresolved(monkeypatch):
+    monkeypatch.setattr(config, "lab_admin_iam_user", "")
+    with pytest.raises(RuntimeError, match="LAB_ADMIN_IAM_USER"):
         IdentityMap(map_path=REAL_MAP_PATH)
 
 

@@ -14,7 +14,7 @@ provider "google" {
 resource "google_iam_workload_identity_pool" "mcig_pool" {
   workload_identity_pool_id = "mcig-aws-pool"
   display_name              = "MCIG AWS Federation Pool"
-  description                = "WIF pool for AWS DENYLIST_ENTRY_27 account token exchange"
+  description                = "WIF pool for AWS account token exchange"
 }
 
 resource "google_iam_workload_identity_pool_provider" "mcig_aws_provider" {

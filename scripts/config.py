@@ -33,6 +33,7 @@ class Config:
         self.athena_results_bucket = os.environ["ATHENA_RESULTS_BUCKET"]
         self.gcp_lab_project_id = os.environ["GCP_LAB_PROJECT_ID"]
         self.gcp_hosting_project_id = os.environ["GCP_HOSTING_PROJECT_ID"]
+        self.lab_admin_iam_user = os.environ["LAB_ADMIN_IAM_USER"]
         self.project_dir = os.environ["PROJECT_DIR"]
         self.log_dir = os.environ["LOG_DIR"]
         self.db_path = os.environ["DB_PATH"]

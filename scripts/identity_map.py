@@ -7,6 +7,7 @@ import json
 import os
 
 PROJECT_ID_TOKEN = "${GCP_LAB_PROJECT_ID}"
+ADMIN_IAM_USER_TOKEN = "${LAB_ADMIN_IAM_USER}"
 
 class IdentityMap:
     def __init__(self, map_path: str = None):
@@ -36,6 +37,21 @@ class IdentityMap:
                     "GCP_LAB_PROJECT_ID is not set in the environment."
                 )
             raw = raw.replace(PROJECT_ID_TOKEN, project_id)
+
+        # Same pattern for the admin identity's AWS IAM user name, which
+        # find_by_aws_iam_user() matches exactly against live IAM users.
+        if ADMIN_IAM_USER_TOKEN in raw:
+            try:
+                from scripts.config import config
+                admin_iam_user = config.lab_admin_iam_user
+            except KeyError:
+                admin_iam_user = None
+            if not admin_iam_user:
+                raise RuntimeError(
+                    f"{map_path} references {ADMIN_IAM_USER_TOKEN} but "
+                    "LAB_ADMIN_IAM_USER is not set in the environment."
+                )
+            raw = raw.replace(ADMIN_IAM_USER_TOKEN, admin_iam_user)
 
         self._map = json.loads(raw)
 

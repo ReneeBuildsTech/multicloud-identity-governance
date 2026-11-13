@@ -33,6 +33,7 @@ jobs:
           ATHENA_RESULTS_BUCKET: dummy-athena-bucket
           GCP_LAB_PROJECT_ID: dummy-project
           GCP_HOSTING_PROJECT_ID: dummy-hosting-project
+          LAB_ADMIN_IAM_USER: dummy-admin-user
           PROJECT_DIR: /home/runner/work/multicloud-identity-governance/multicloud-identity-governance
           LOG_DIR: /tmp/logs
           DB_PATH: /tmp/mcig_ledger.db

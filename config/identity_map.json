@@ -1,7 +1,7 @@
 {
   "admin-user": {
     "okta_username": "admin@example.com",
-    "aws_iam_user": "DENYLIST_ENTRY_27",
+    "aws_iam_user": "${LAB_ADMIN_IAM_USER}",
     "gcp_identity": null
   },
   "guest-eve": {
