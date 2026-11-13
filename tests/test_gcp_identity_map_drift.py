@@ -6,10 +6,10 @@ Mirrors test_identity_map_drift.py's two-direction structure, but —
 confirmed empirically before assuming symmetry — STALE_MAPPING and
 UNMAPPED_LIVE_PRINCIPAL need two different real GCP data sources (see
 diff.py's docstring). Real, live data proves both directions produce the
-expected result on DENYLIST_ENTRY_28 today: zero stale mappings (this
+expected result on <gcp-project-id> today: zero stale mappings (this
 project's only real gcp_identity was already fixed to match live data
 in the finding-type-1 session) and exactly two unmapped live principals
-(the human account owner and DENYLIST_ENTRY_29 itself). The STALE_MAPPING
+(the human account owner and <service-account-name> itself). The STALE_MAPPING
 positive case has no real example on this project right now — covered
 via explicitly-labeled synthetic data instead, same honest-labeling
 rationale every prior session in this effort used.
@@ -33,7 +33,7 @@ def identity_map():
 @pytest.fixture
 def real_identity_map():
     # The real config/identity_map.json, not the test fixture — used
-    # specifically to prove this check against DENYLIST_ENTRY_28's actual
+    # specifically to prove this check against <gcp-project-id>'s actual
     # current mapping state, same "real config, real data" pairing this
     # session's investigation used.
     return IdentityMap()
@@ -57,23 +57,23 @@ def real_identity_map():
 # either way.
 _LAB_PROJECT = config.gcp_lab_project_id
 REAL_MIG_LAB_SERVICE_ACCOUNTS = {
-    f"DENYLIST_ENTRY_29@{_LAB_PROJECT}.iam.gserviceaccount.com",
+    f"<service-account-name>@{_LAB_PROJECT}.iam.gserviceaccount.com",
     f"orphan-svc@{_LAB_PROJECT}.iam.gserviceaccount.com",
 }
 REAL_MIG_LAB_BINDINGS = [
     {
-        "resource": f"//iam.googleapis.com/projects/{_LAB_PROJECT}/serviceAccounts/DENYLIST_ENTRY_29@{_LAB_PROJECT}.iam.gserviceaccount.com",
+        "resource": f"//iam.googleapis.com/projects/{_LAB_PROJECT}/serviceAccounts/<service-account-name>@{_LAB_PROJECT}.iam.gserviceaccount.com",
         "member": "principalSet://iam.googleapis.com/projects/000000000000/locations/global/workloadIdentityPools/mcig-aws-pool/attribute.account_id/123456789012",
         "role": "roles/iam.workloadIdentityUser",
     },
     {
         "resource": f"//cloudresourcemanager.googleapis.com/projects/{_LAB_PROJECT}",
-        "member": f"serviceAccount:DENYLIST_ENTRY_29@{_LAB_PROJECT}.iam.gserviceaccount.com",
+        "member": f"serviceAccount:<service-account-name>@{_LAB_PROJECT}.iam.gserviceaccount.com",
         "role": "roles/cloudasset.viewer",
     },
     {
         "resource": f"//cloudresourcemanager.googleapis.com/projects/{_LAB_PROJECT}",
-        "member": f"serviceAccount:DENYLIST_ENTRY_29@{_LAB_PROJECT}.iam.gserviceaccount.com",
+        "member": f"serviceAccount:<service-account-name>@{_LAB_PROJECT}.iam.gserviceaccount.com",
         "role": "roles/iam.securityReviewer",
     },
     {
@@ -103,7 +103,7 @@ def test_real_mig_lab_project_flags_exactly_the_two_real_unmapped_principals(rea
     identities = {f["identity"] for f in unmapped}
     assert identities == {
         "owner@example.com",
-        f"DENYLIST_ENTRY_29@{_LAB_PROJECT}.iam.gserviceaccount.com",
+        f"<service-account-name>@{_LAB_PROJECT}.iam.gserviceaccount.com",
     }
 
 
@@ -121,7 +121,7 @@ def test_principal_set_member_is_never_flagged_as_unmapped(real_identity_map):
 
 def test_stale_mapping_flagged_when_mapped_sa_no_longer_live(identity_map):
     # Explicitly synthetic -- see module docstring: no real stale mapping
-    # exists on DENYLIST_ENTRY_28 today to test this against.
+    # exists on <gcp-project-id> today to test this against.
     findings = check_gcp_identity_map_drift(
         live_gcp_service_accounts=set(),  # orphan-sa (the fixture's mapped SA) no longer live
         gcp_iam_bindings=[],
@@ -130,12 +130,12 @@ def test_stale_mapping_flagged_when_mapped_sa_no_longer_live(identity_map):
     stale = [f for f in findings if f["detail"]["drift_type"] == "STALE_MAPPING"]
     assert len(stale) == 1
     assert stale[0]["identity"] == "orphan-sa"
-    assert stale[0]["detail"]["mapped_gcp_identity"] == "orphan-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com"
+    assert stale[0]["detail"]["mapped_gcp_identity"] == "orphan-sa@<gcp-project-id>.iam.gserviceaccount.com"
 
 
 def test_no_stale_mapping_when_mapped_sa_still_live(identity_map):
     findings = check_gcp_identity_map_drift(
-        live_gcp_service_accounts={"orphan-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com"},
+        live_gcp_service_accounts={"orphan-sa@<gcp-project-id>.iam.gserviceaccount.com"},
         gcp_iam_bindings=[],
         identity_map=identity_map,
     )
@@ -147,13 +147,13 @@ def test_unmapped_live_principal_flagged(identity_map):
     findings = check_gcp_identity_map_drift(
         live_gcp_service_accounts=set(),
         gcp_iam_bindings=[
-            {"resource": "r1", "member": "serviceAccount:new-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com", "role": "roles/editor"}
+            {"resource": "r1", "member": "serviceAccount:new-sa@<gcp-project-id>.iam.gserviceaccount.com", "role": "roles/editor"}
         ],
         identity_map=identity_map,
     )
     unmapped = [f for f in findings if f["detail"]["drift_type"] == "UNMAPPED_LIVE_PRINCIPAL"]
     assert len(unmapped) == 1
-    assert unmapped[0]["identity"] == "new-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com"
+    assert unmapped[0]["identity"] == "new-sa@<gcp-project-id>.iam.gserviceaccount.com"
 
 
 def test_mapped_principal_is_not_flagged_as_unmapped(identity_map):
@@ -161,7 +161,7 @@ def test_mapped_principal_is_not_flagged_as_unmapped(identity_map):
     findings = check_gcp_identity_map_drift(
         live_gcp_service_accounts=set(),
         gcp_iam_bindings=[
-            {"resource": "r1", "member": "serviceAccount:orphan-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com", "role": "roles/editor"}
+            {"resource": "r1", "member": "serviceAccount:orphan-sa@<gcp-project-id>.iam.gserviceaccount.com", "role": "roles/editor"}
         ],
         identity_map=identity_map,
     )
@@ -174,7 +174,7 @@ def test_group_and_domain_member_types_are_never_flagged(identity_map):
     # so this test isolates member-type handling only, not stale-mapping
     # behavior (covered separately above).
     findings = check_gcp_identity_map_drift(
-        live_gcp_service_accounts={"orphan-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com"},
+        live_gcp_service_accounts={"orphan-sa@<gcp-project-id>.iam.gserviceaccount.com"},
         gcp_iam_bindings=[
             {"resource": "r1", "member": "group:some-group@example.com", "role": "roles/editor"},
             {"resource": "r2", "member": "domain:example.com", "role": "roles/viewer"},
@@ -189,7 +189,7 @@ def test_empty_input_produces_no_findings(identity_map):
     # so "empty input" here means no bindings, not an incidental
     # stale-mapping finding from an empty SA set.
     assert check_gcp_identity_map_drift(
-        {"orphan-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com"}, [], identity_map
+        {"orphan-sa@<gcp-project-id>.iam.gserviceaccount.com"}, [], identity_map
     ) == []
 
 

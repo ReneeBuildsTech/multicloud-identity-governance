@@ -23,40 +23,40 @@ def identity_map():
 
 
 def test_no_finding_when_live_sa_is_already_mapped(identity_map):
-    # orphan-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com is the only mapped
+    # orphan-sa@<gcp-project-id>.iam.gserviceaccount.com is the only mapped
     # gcp_identity in the fixture; if it's exactly the live set too,
     # nothing should be flagged as ungoverned (it may still be flagged as
     # ORPHANED_ACCOUNT by a different check — that's not this check's job).
     findings = check_ungoverned_service_accounts(
-        {"orphan-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com"}, identity_map
+        {"orphan-sa@<gcp-project-id>.iam.gserviceaccount.com"}, identity_map
     )
     assert findings == []
 
 
 def test_unmapped_live_service_account_flagged(identity_map):
-    # A real, concrete case: DENYLIST_ENTRY_29 exists live in GCP but has no
+    # A real, concrete case: <service-account-name> exists live in GCP but has no
     # identity_map.json entry — exactly the gap this check exists to catch.
     findings = check_ungoverned_service_accounts(
         {
-            "orphan-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
-            "DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
+            "orphan-sa@<gcp-project-id>.iam.gserviceaccount.com",
+            "<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com",
         },
         identity_map,
     )
     assert len(findings) == 1
-    assert findings[0]["identity"] == "DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com"
+    assert findings[0]["identity"] == "<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com"
     assert findings[0]["finding_type"] == "UNGOVERNED_SERVICE_ACCOUNT"
 
 
 def test_multiple_unmapped_service_accounts_all_flagged(identity_map):
     findings = check_ungoverned_service_accounts(
-        {"sa-one@DENYLIST_ENTRY_28.iam.gserviceaccount.com", "sa-two@DENYLIST_ENTRY_28.iam.gserviceaccount.com"},
+        {"sa-one@<gcp-project-id>.iam.gserviceaccount.com", "sa-two@<gcp-project-id>.iam.gserviceaccount.com"},
         identity_map,
     )
     identities = {f["identity"] for f in findings}
     assert identities == {
-        "sa-one@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
-        "sa-two@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
+        "sa-one@<gcp-project-id>.iam.gserviceaccount.com",
+        "sa-two@<gcp-project-id>.iam.gserviceaccount.com",
     }
 
 
@@ -66,14 +66,14 @@ def test_empty_live_set_produces_no_findings(identity_map):
 
 def test_finding_detail_shape(identity_map):
     findings = check_ungoverned_service_accounts(
-        {"DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com"}, identity_map
+        {"<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com"}, identity_map
     )
-    assert findings[0]["detail"]["gcp_identity"] == "DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com"
+    assert findings[0]["detail"]["gcp_identity"] == "<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com"
     assert "no entry in identity_map.json" in findings[0]["detail"]["reason"]
 
 
 def test_finding_id_deterministic_across_calls(identity_map):
-    live = {"DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com"}
+    live = {"<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com"}
     findings_1 = check_ungoverned_service_accounts(live, identity_map)
     findings_2 = check_ungoverned_service_accounts(live, identity_map)
     assert findings_1[0]["finding_id"] == findings_2[0]["finding_id"]

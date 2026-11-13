@@ -144,12 +144,12 @@ not inferred from a prior success.
   rather than assumed correct because a file existed at the expected path.
   Corrected by replacing it with a real `iam-auditor-ai` `CLAUDE.md` (see
   that repo's `ITDR_WAVE_BUILD_LOG.md` and its own `ADR-001`).
-- **The `DENYLIST_ENTRY_29` self-governance gap** (Sub-wave 4): the task was
+- **The `<service-account-name>` self-governance gap** (Sub-wave 4): the task was
   "add an `UNGOVERNED_SERVICE_ACCOUNT` check for GCP service accounts."
   Building it surfaced that the reconciliation engine itself had never
   been able to see the service-account it runs as — confirmed live and
   end-to-end via a real `run_reconciliation.sh` run, not a standalone
-  probe, firing on `DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com`
+  probe, firing on `<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com`
   exactly as gated. The same live run surfaced a second, unplanned finding
   (`orphan-svc`) — investigated rather than dismissed as noise, traced to
   a real pre-existing conflict in uncommitted local edits, and flagged

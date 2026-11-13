@@ -141,7 +141,7 @@ QuickSight / status.json (public status page)
 | Language | Python 3.12 | `boto3`, Okta SDK, `google-cloud-*` clients; `ThreadPoolExecutor` for concurrent source fetches |
 | Identity sources | Okta API, AWS IAM, GCP Cloud Asset Inventory + IAM Admin API | Three independently-governed planes reconciled against one static map |
 | Persistence | SQLite (`db/`) | Idempotent composite-key ledger; no RDS dependency for a single-host pipeline |
-| IaC (identity federation) | Terraform (`terraform/wif/`) | GCP Workload Identity Federation pool/provider — the AWS `DENYLIST_ENTRY_27` identity authenticates to GCP with no long-lived GCP service account key |
+| IaC (identity federation) | Terraform (`terraform/wif/`) | GCP Workload Identity Federation pool/provider — the AWS `<iam-admin-user>` identity authenticates to GCP with no long-lived GCP service account key |
 | IaC (hosting) | Terraform (`terraform/gcp-hosting/`) | GCS static site + Cloudflare DNS/SSL/security-headers ruleset + WIF-federated GitHub Actions deploy |
 | IaC (shared data lake) | Terraform (`terraform/shared_lake_export.tf`, `terraform/sns_log_review.tf`) | Glue table in okta-aws-siem-stage2's shared catalog (`ADR-008`); dedicated log-review SNS topic |
 | Analytics | AWS Glue + Athena | Own dedicated table (`mcig_findings_db.findings`) plus a shared table (`mcig_governance_findings`) for cross-project correlation |
@@ -198,10 +198,10 @@ I'd rather list what isn't proven than let a green test count imply it is. Tests
 
 ## Prerequisites
 
-- AWS account with IAM, S3, SNS, Glue, and Athena access under the `DENYLIST_ENTRY_27` identity
+- AWS account with IAM, S3, SNS, Glue, and Athena access under the `<iam-admin-user>` identity
 - Okta org with an admin-scoped API token (lifecycle actions require it)
 - Two GCP projects (`ADR-005`) — a lab project (service accounts, WIF federation) and a hosting project (static site), kept IAM-isolated from each other
-- GCP Workload Identity Federation pool federated to the AWS `DENYLIST_ENTRY_27` identity — no long-lived GCP service account keys
+- GCP Workload Identity Federation pool federated to the AWS `<iam-admin-user>` identity — no long-lived GCP service account keys
 - Cloudflare account (DNS zone) — hosting only, not required for the core reconciliation pipeline
 - Python 3.12 with pip
 - Optional: k3s cluster access + Ansible — only for the observability stack, not the core pipeline — see `k8s/README.md`

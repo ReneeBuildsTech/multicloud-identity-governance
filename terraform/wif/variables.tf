@@ -3,5 +3,5 @@ variable "gcp_project_id" {
 }
 
 variable "aws_account_id" {
-  description = "AWS account ID federated via WIF (the DENYLIST_ENTRY_27 account). Set in terraform.tfvars."
+  description = "AWS account ID federated via WIF (the <iam-admin-user> account). Set in terraform.tfvars."
 }

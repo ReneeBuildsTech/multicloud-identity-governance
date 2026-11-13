@@ -178,7 +178,7 @@ the GCP_SA_KEY_SPRAWL approach.
 
 ## AWS Client — MFA Check Moved to Live API
 Discovered IAM credential reports only refresh once every 4 hours, causing
-stale mfa_active values after remediating DENYLIST_ENTRY_27. Fixed by having
+stale mfa_active values after remediating <iam-admin-user>. Fixed by having
 get_findings_data() call list_mfa_devices() directly for MFA status
 instead of trusting the cached credential report column. Access key
 status still sourced from the credential report, since key rotation/usage
@@ -192,9 +192,9 @@ just a workaround for the stale-data symptom.
    AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_REGION as environment
    variables manually for local dev testing. Needs a proper solution before
    reconcile.py runs unattended via systemd (Phase 4.9) — flagged for later.
-2. Cloud Asset API was never enabled on DENYLIST_ENTRY_28 (separate from the
+2. Cloud Asset API was never enabled on <gcp-project-id> (separate from the
    three APIs enabled in Phase 4.2 for WIF itself). Enabled via
-   `gcloud services enable cloudasset.googleapis.com --project=DENYLIST_ENTRY_28`.
+   `gcloud services enable cloudasset.googleapis.com --project=<gcp-project-id>`.
 
 get_service_accounts_with_keys() now correctly returns {} — orphan-svc has
 no real key (org policy block, see earlier ADR/BUILD_LOG entry), and no
@@ -205,7 +205,7 @@ Confirms the fixture-based GCP_SA_KEY_SPRAWL simulation approach is sound.
 diff.py validated against real Okta + AWS + GCP data (no fixtures).
 Produced exactly the 4 expected findings with zero false positives:
 - ORPHANED_ACCOUNT (orphan-drift-user, orphan-svc)
-- MISSING_MFA (orphan-drift-user only — DENYLIST_ENTRY_27 correctly excluded post-remediation)
+- MISSING_MFA (orphan-drift-user only — <iam-admin-user> correctly excluded post-remediation)
 - INACTIVE_CREDENTIAL (orphan-drift-user)
 No GCP_SA_KEY_SPRAWL, consistent with the org-policy-blocked key creation.
 This is the first point where the reconciliation engine's core detection
@@ -226,7 +226,7 @@ Created mcig-data-lake-123456789012 bucket (public access blocked, AES256
 default encryption). s3_ingest.py successfully pushes ledger findings as
 JSON Lines to a date-partitioned S3 key structure
 (findings/year=Y/month=M/day=D/run_{timestamp}.jsonl), ready for Athena
-querying in Phase 6. Confirmed DENYLIST_ENTRY_27 has sufficient S3 access via the
+querying in Phase 6. Confirmed <iam-admin-user> has sufficient S3 access via the
 infra-administrators group — worth noting as a least-privilege gap for
 the SCALING.md writeup, since this is broader access than a scoped
 reconciliation identity would need in a production environment.
@@ -942,7 +942,7 @@ record. `check_overly_permissive_iam_bindings()` (`scripts/diff.py`) flags
 GCP's real basic/primitive roles (`roles/owner`, `roles/editor`) and
 service-account impersonation roles (`roles/iam.serviceAccountUser`,
 `roles/iam.serviceAccountTokenCreator`) — GCP's own analog of AWS's
-wildcard/PassRole risk. Proven against `DENYLIST_ENTRY_28`'s real, live IAM
+wildcard/PassRole risk. Proven against `<gcp-project-id>`'s real, live IAM
 policy: the human account owner genuinely holds `roles/owner` today, a
 real example, not a hypothetical.
 
@@ -957,12 +957,12 @@ suite: `python -m pytest tests/ -q` → `78 passed`.
 
 Also found and fixed this session, on request (see `HANDOFF.md` for full
 detail): `config/identity_map.json`'s `orphan-svc` entry still referenced
-the pre-rename lab project ID (`DENYLIST_ENTRY_28`), not the current
-`DENYLIST_ENTRY_28` — a real, live drift bug that would presently have caused
+the pre-rename lab project ID (`<gcp-project-id>`), not the current
+`<gcp-project-id>` — a real, live drift bug that would presently have caused
 a false `UNGOVERNED_SERVICE_ACCOUNT` finding. Updated to the real, live
-service account email (`orphan-svc@DENYLIST_ENTRY_28.iam.gserviceaccount.com`,
+service account email (`orphan-svc@<gcp-project-id>.iam.gserviceaccount.com`,
 re-verified against live `gcloud` output). Test fixtures (their own,
-deliberately isolated `orphan-sa@DENYLIST_ENTRY_28...` identity) are
+deliberately isolated `orphan-sa@<gcp-project-id>...` identity) are
 unaffected. Full suite re-run after: `78 passed`, unchanged.
 
 ## GCP Coverage Expansion — Finding Type 2: Service Account Key Rotation Drift
@@ -975,7 +975,7 @@ invented). Investigated the real IAM Admin API live before building:
 Cloud Asset Inventory's `search_all_resources` for
 `iam.googleapis.com/ServiceAccountKey` — the same call
 `get_service_accounts_with_keys()` already uses — returned zero results
-on `DENYLIST_ENTRY_28` even for its two real `SYSTEM_MANAGED` keys, so this
+on `<gcp-project-id>` even for its two real `SYSTEM_MANAGED` keys, so this
 uses the direct IAM Admin API instead
 (`list_service_account_keys()`). Confirmed no "last used" field exists
 anywhere in that API — the check is honestly scoped to key age, not
@@ -998,14 +998,14 @@ session 3 — this entry is a pointer. `check_gcp_identity_map_drift()`
 (`scripts/diff.py`) mirrors `check_identity_map_drift()`'s two-direction
 shape, but investigated rather than assumed symmetric with the AWS/Okta
 side: `STALE_MAPPING` and `UNMAPPED_LIVE_PRINCIPAL` need two different
-real GCP data sources. Confirmed live against `DENYLIST_ENTRY_28`:
+real GCP data sources. Confirmed live against `<gcp-project-id>`:
 `orphan-svc` (this project's only mapped `gcp_identity`, fixed in
 finding type 1) holds zero real IAM bindings, so a bindings-based
 comparison would have produced a false stale-mapping finding against a
 correct mapping — `list_service_accounts()`'s real existence set is the
 right basis for that direction instead, while `search_all_iam_policies`
 is the right basis for `UNMAPPED_LIVE_PRINCIPAL` (two real, live
-examples exist today: the human account owner and `DENYLIST_ENTRY_29`
+examples exist today: the human account owner and `<service-account-name>`
 itself, neither mapped).
 
 Both real data sources needed were already fetched by existing sources
@@ -1023,7 +1023,7 @@ Full detail in `HANDOFF.md` (untracked/gitignored, kept locally),
 session 4 — this entry is a pointer. Last of the 4 locked-in finding
 types for this effort; all four are now built, tested, and shipped.
 
-Real finding, different in kind from every prior session: `DENYLIST_ENTRY_28`
+Real finding, different in kind from every prior session: `<gcp-project-id>`
 has zero GCS buckets today, confirmed three independent ways
 (`gcloud storage buckets list`, `gsutil ls`, CAI's own
 `search_all_resources`), with the Storage API confirmed enabled — a

@@ -28,22 +28,22 @@ def identity_map():
 # project number, account emails) replaced with placeholders below.
 REAL_MIG_LAB_BINDINGS = [
     {
-        "resource": "//cloudresourcemanager.googleapis.com/projects/DENYLIST_ENTRY_28",
-        "member": "serviceAccount:DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
+        "resource": "//cloudresourcemanager.googleapis.com/projects/<gcp-project-id>",
+        "member": "serviceAccount:<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com",
         "role": "roles/cloudasset.viewer",
     },
     {
-        "resource": "//cloudresourcemanager.googleapis.com/projects/DENYLIST_ENTRY_28",
-        "member": "serviceAccount:DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
+        "resource": "//cloudresourcemanager.googleapis.com/projects/<gcp-project-id>",
+        "member": "serviceAccount:<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com",
         "role": "roles/iam.securityReviewer",
     },
     {
-        "resource": "//cloudresourcemanager.googleapis.com/projects/DENYLIST_ENTRY_28",
+        "resource": "//cloudresourcemanager.googleapis.com/projects/<gcp-project-id>",
         "member": "user:owner@example.com",
         "role": "roles/owner",
     },
     {
-        "resource": "//iam.googleapis.com/projects/DENYLIST_ENTRY_28/serviceAccounts/DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
+        "resource": "//iam.googleapis.com/projects/<gcp-project-id>/serviceAccounts/<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com",
         "member": "principalSet://iam.googleapis.com/projects/000000000000/locations/global/workloadIdentityPools/mcig-aws-pool/attribute.account_id/123456789012",
         "role": "roles/iam.workloadIdentityUser",
     },
@@ -52,7 +52,7 @@ REAL_MIG_LAB_BINDINGS = [
 
 def test_real_mig_lab_project_flags_only_the_real_owner_binding(identity_map):
     # The real project has exactly one overly-permissive binding today:
-    # the human account owner holding roles/owner. DENYLIST_ENTRY_29's own
+    # the human account owner holding roles/owner. <service-account-name>'s own
     # two narrow roles and its workloadIdentityUser binding on itself
     # must NOT be flagged.
     findings = check_overly_permissive_iam_bindings(REAL_MIG_LAB_BINDINGS, identity_map)
@@ -67,7 +67,7 @@ def test_real_mig_lab_project_flags_only_the_real_owner_binding(identity_map):
     assert finding["identity"] == "owner@example.com"
     assert finding["detail"]["bindings"] == [
         {
-            "resource": "//cloudresourcemanager.googleapis.com/projects/DENYLIST_ENTRY_28",
+            "resource": "//cloudresourcemanager.googleapis.com/projects/<gcp-project-id>",
             "role": "roles/owner",
             "gcp_identity": "owner@example.com",
         }
@@ -83,8 +83,8 @@ def test_mapped_service_account_resolves_to_canonical_id(identity_map):
     # orphan-sa is the fixture's one mapped gcp_identity.
     findings = check_overly_permissive_iam_bindings(
         [{
-            "resource": "//cloudresourcemanager.googleapis.com/projects/DENYLIST_ENTRY_28",
-            "member": "serviceAccount:orphan-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
+            "resource": "//cloudresourcemanager.googleapis.com/projects/<gcp-project-id>",
+            "member": "serviceAccount:orphan-sa@<gcp-project-id>.iam.gserviceaccount.com",
             "role": "roles/editor",
         }],
         identity_map,
@@ -97,13 +97,13 @@ def test_multiple_bindings_for_same_identity_are_aggregated_into_one_finding(ide
     findings = check_overly_permissive_iam_bindings(
         [
             {
-                "resource": "//cloudresourcemanager.googleapis.com/projects/DENYLIST_ENTRY_28",
-                "member": "serviceAccount:orphan-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
+                "resource": "//cloudresourcemanager.googleapis.com/projects/<gcp-project-id>",
+                "member": "serviceAccount:orphan-sa@<gcp-project-id>.iam.gserviceaccount.com",
                 "role": "roles/owner",
             },
             {
-                "resource": "//iam.googleapis.com/projects/DENYLIST_ENTRY_28/serviceAccounts/other-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
-                "member": "serviceAccount:orphan-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
+                "resource": "//iam.googleapis.com/projects/<gcp-project-id>/serviceAccounts/other-sa@<gcp-project-id>.iam.gserviceaccount.com",
+                "member": "serviceAccount:orphan-sa@<gcp-project-id>.iam.gserviceaccount.com",
                 "role": "roles/iam.serviceAccountTokenCreator",
             },
         ],
@@ -117,7 +117,7 @@ def test_multiple_bindings_for_same_identity_are_aggregated_into_one_finding(ide
 
 
 def test_service_account_impersonation_roles_flagged(identity_map):
-    # No real live example of this branch exists in DENYLIST_ENTRY_28 today
+    # No real live example of this branch exists in <gcp-project-id> today
     # (see test above) -- covered here explicitly rather than left
     # unverified, same "cover the branch real data can't exercise"
     # rationale ciem-engine's sessions used for their own synthetic-case

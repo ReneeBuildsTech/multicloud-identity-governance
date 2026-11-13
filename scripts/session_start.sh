@@ -50,7 +50,7 @@ echo ""
 echo "[4/6] Verifying AWS auth..."
 CALLER=$(aws sts get-caller-identity --query 'Account' --output text 2>/dev/null || echo "FAILED")
 [ "$CALLER" != "$AWS_ACCOUNT_ID" ] && echo "      [FAIL] AWS auth failed. Got: ${CALLER}" && exit 1
-echo "      [OK] AWS account: ${AWS_ACCOUNT_ID} (DENYLIST_ENTRY_27)"
+echo "      [OK] AWS account: ${AWS_ACCOUNT_ID} (<iam-admin-user>)"
 
 # 5. GCP auth
 echo ""

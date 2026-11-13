@@ -81,7 +81,7 @@ class GCPClient:
         roles/cloudasset.viewer alone (this project's only prior grant)
         does not cover this API surface. Confirmed the hard way during
         this build: the reconciliation engine's own service account
-        (DENYLIST_ENTRY_29) initially lacked this permission entirely — see
+        (<service-account-name>) initially lacked this permission entirely — see
         ITDR_WAVE_BUILD_LOG.md.
         """
         request = iam_admin_v1.ListServiceAccountsRequest(
@@ -99,7 +99,7 @@ class GCPClient:
         check (GCP coverage expansion, finding type 1).
 
         Uses search_all_iam_policies, not SearchAllResources —
-        investigated live against DENYLIST_ENTRY_28 before writing this
+        investigated live against <gcp-project-id> before writing this
         (see BUILD_LOG.md/HANDOFF.md): unlike list_service_accounts()
         above (which needed the direct IAM Admin API because CAI's
         SearchAllResources timed out for that resource type),
@@ -133,7 +133,7 @@ class GCPClient:
         expansion, finding type 2).
 
         Uses the direct IAM Admin API (list_service_account_keys), not
-        Cloud Asset Inventory — investigated live against DENYLIST_ENTRY_28
+        Cloud Asset Inventory — investigated live against <gcp-project-id>
         before writing this (see BUILD_LOG.md/HANDOFF.md):
         search_all_resources(asset_types=["iam.googleapis.com/
         ServiceAccountKey"]) — the same call get_service_accounts_with_keys()

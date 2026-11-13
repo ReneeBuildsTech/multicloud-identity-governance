@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 # check. Investigated the real GCP IAM Admin API live before picking
 # this: it exposes key creation/expiry timestamps and key_type, but no
 # "last used" signal at all for service account keys (confirmed
-# empirically against DENYLIST_ENTRY_28, not assumed) -- so AGE is the only
+# empirically against <gcp-project-id>, not assumed) -- so AGE is the only
 # real, available proxy, same category of constraint AWS's own
 # INACTIVE_CREDENTIAL check documents for its own last_rotated field.
 SERVICE_ACCOUNT_KEY_MAX_AGE_DAYS = 90
@@ -240,7 +240,7 @@ def check_ungoverned_service_accounts(
     UNGOVERNED_SERVICE_ACCOUNT: a live, real, enabled GCP service account
     exists in the project but has no entry anywhere in identity_map.json.
     This is the reconciliation engine's own blind spot made concrete —
-    its own service account, DENYLIST_ENTRY_29, was itself ungoverned by
+    its own service account, <service-account-name>, was itself ungoverned by
     this exact definition until this check existed to say so.
     """
     findings = []
@@ -274,11 +274,11 @@ def check_overly_permissive_iam_bindings(
     OVERLY_PERMISSIVE_IAM_BINDING (GCP coverage expansion, finding type
     1). Mirrors AWS's wildcard/PassRole-style risk using GCP's own real
     role names — see OVERLY_PERMISSIVE_ROLES above for exactly which
-    roles and why. Proven live against DENYLIST_ENTRY_28 (2026-09-17): the
+    roles and why. Proven live against <gcp-project-id> (2026-09-17): the
     real project IAM policy grants roles/owner to the human account
     owner (user:owner@example.com) — a genuine, currently-live
     example of this finding, not a hypothetical — while
-    DENYLIST_ENTRY_29's roles/cloudasset.viewer/roles/iam.securityReviewer
+    <service-account-name>'s roles/cloudasset.viewer/roles/iam.securityReviewer
     and its own roles/iam.workloadIdentityUser binding are correctly NOT
     flagged (none are in OVERLY_PERMISSIVE_ROLES).
 
@@ -343,7 +343,7 @@ def check_service_account_key_rotation_drift(
     INACTIVE_CREDENTIAL check has a genuine last-used signal
     (aws_client.py's credential report); GCP's real IAM Admin API has no
     equivalent for service account keys at all. Investigated live
-    against DENYLIST_ENTRY_28 before building this (see BUILD_LOG.md/
+    against <gcp-project-id> before building this (see BUILD_LOG.md/
     HANDOFF.md): list_service_account_keys() returns key creation/expiry
     timestamps and key_type, never a usage timestamp. So this check is
     honestly scoped to key AGE (creation date vs. now), not usage — the
@@ -352,7 +352,7 @@ def check_service_account_key_rotation_drift(
 
     Scoped to USER_MANAGED keys only. SYSTEM_MANAGED keys — Google's
     own, on a real ~2-year Google-managed rotation cycle, confirmed live
-    against DENYLIST_ENTRY_28's two actual keys (both SYSTEM_MANAGED, created
+    against <gcp-project-id>'s two actual keys (both SYSTEM_MANAGED, created
     2026-07-29, valid until 2028-07-28) — are never flagged: their
     rotation isn't the account holder's responsibility, and flagging one
     would be a false positive against a lifecycle Google itself already
@@ -433,7 +433,7 @@ def check_gcp_identity_map_drift(
     existence set) — an EXISTENCE check, same semantics as the Okta
     side's "no longer live." Investigated whether search_all_iam_policies
     could serve this direction instead, since it was the API this
-    session was pointed at first: it can't. DENYLIST_ENTRY_28's ONLY currently-
+    session was pointed at first: it can't. <gcp-project-id>'s ONLY currently-
     mapped gcp_identity (orphan-svc) is a real, live, correctly-mapped
     service account that happens to hold zero IAM bindings right now —
     confirmed live 2026-09-17, search_all_iam_policies's real member set
@@ -447,10 +447,10 @@ def check_gcp_identity_map_drift(
     — see below), via get_iam_policy_bindings()'s already-proven-live
     search_all_iam_policies data. This IS the direction that API is the
     right source for: two real, live, non-fabricated examples exist on
-    DENYLIST_ENTRY_28 today — the human account owner
-    (user:owner@example.com, roles/owner) and DENYLIST_ENTRY_29
+    <gcp-project-id> today — the human account owner
+    (user:owner@example.com, roles/owner) and <service-account-name>
     itself (roles/cloudasset.viewer + roles/iam.securityReviewer) —
-    neither has an identity_map.json entry. DENYLIST_ENTRY_29 surfacing
+    neither has an identity_map.json entry. <service-account-name> surfacing
     here too, alongside UNGOVERNED_SERVICE_ACCOUNT's own separate
     detection of the exact same real gap, is expected overlap, not a
     bug: that check only ever enumerates service accounts
@@ -535,7 +535,7 @@ def check_public_gcs_buckets(gcp_iam_bindings: list[dict]) -> list[dict]:
 
     ## No real bucket exists to validate this against -- confirmed, not assumed
 
-    DENYLIST_ENTRY_28 has ZERO GCS buckets today, confirmed three independent
+    <gcp-project-id> has ZERO GCS buckets today, confirmed three independent
     ways before writing any code: `gcloud storage buckets list`, `gsutil
     ls`, and Cloud Asset Inventory's own `search_all_resources` for
     `storage.googleapis.com/Bucket` all returned empty, with the Storage
@@ -586,7 +586,7 @@ def check_public_gcs_buckets(gcp_iam_bindings: list[dict]) -> list[dict]:
     since no bucket exists) extreme case of an admin-level role granted
     to allUsers -- expected, complementary overlap if it ever happened,
     same category already documented for UNGOVERNED_SERVICE_ACCOUNT/
-    GCP_IDENTITY_MAP_DRIFT's overlap on DENYLIST_ENTRY_29.
+    GCP_IDENTITY_MAP_DRIFT's overlap on <service-account-name>.
 
     No identity_map parameter, unlike every other GCP check here --
     identity_map.json's schema has no concept of a GCS bucket at all

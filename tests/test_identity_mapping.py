@@ -74,9 +74,9 @@ def test_find_by_aws_iam_user(identity_map):
 
 def test_find_by_gcp_identity(identity_map):
     assert identity_map.find_by_gcp_identity(
-        "orphan-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com"
+        "orphan-sa@<gcp-project-id>.iam.gserviceaccount.com"
     ) == "orphan-sa"
-    assert identity_map.find_by_gcp_identity("nobody@DENYLIST_ENTRY_28.iam.gserviceaccount.com") is None
+    assert identity_map.find_by_gcp_identity("nobody@<gcp-project-id>.iam.gserviceaccount.com") is None
 
 
 def test_real_map_template_substitution_is_byte_identical_to_manual_expansion():

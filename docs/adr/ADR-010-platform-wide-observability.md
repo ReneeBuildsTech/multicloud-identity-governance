@@ -171,7 +171,7 @@ ambiguous).
 The live-fire proof was the gate the user set before this check's
 credibility was accepted: a real `run_reconciliation.sh` run,
 end-to-end, fired `UNGOVERNED_SERVICE_ACCOUNT` on
-`DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com` — this repo's own
+`<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com` — this repo's own
 reconciliation engine, discovering that it had never been able to see the
 service account it itself runs as. The same run surfaced a second,
 unplanned finding (`orphan-svc`), investigated rather than dismissed,

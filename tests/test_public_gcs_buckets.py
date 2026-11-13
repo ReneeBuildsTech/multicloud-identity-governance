@@ -5,7 +5,7 @@ types for this effort).
 
 Unlike every other test file in this effort, EVERYTHING here is
 synthetic. Confirmed before writing any code (see diff.py's own
-docstring and HANDOFF.md): DENYLIST_ENTRY_28 has zero real GCS buckets today
+docstring and HANDOFF.md): <gcp-project-id> has zero real GCS buckets today
 (gcloud storage buckets list, gsutil ls, and Cloud Asset Inventory's own
 search_all_resources for storage.googleapis.com/Bucket all returned
 empty, with the Storage API confirmed enabled — a genuine "nothing
@@ -75,7 +75,7 @@ def test_admin_role_to_allusers_is_flagged_here_too():
 
 def test_non_public_member_is_not_flagged():
     findings = check_public_gcs_buckets([
-        _bucket_binding("synthetic-private-bucket", "serviceAccount:sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com", "roles/storage.objectViewer"),
+        _bucket_binding("synthetic-private-bucket", "serviceAccount:sa@<gcp-project-id>.iam.gserviceaccount.com", "roles/storage.objectViewer"),
         _bucket_binding("synthetic-private-bucket", "user:someone@example.com", "roles/storage.objectAdmin"),
     ])
     assert findings == []
@@ -88,12 +88,12 @@ def test_non_bucket_resource_with_public_member_is_not_flagged():
     # allAuthenticatedUsers member concept.
     findings = check_public_gcs_buckets([
         {
-            "resource": "//cloudresourcemanager.googleapis.com/projects/DENYLIST_ENTRY_28",
+            "resource": "//cloudresourcemanager.googleapis.com/projects/<gcp-project-id>",
             "member": "allUsers",
             "role": "roles/viewer",
         },
         {
-            "resource": "//iam.googleapis.com/projects/DENYLIST_ENTRY_28/serviceAccounts/some-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
+            "resource": "//iam.googleapis.com/projects/<gcp-project-id>/serviceAccounts/some-sa@<gcp-project-id>.iam.gserviceaccount.com",
             "member": "allAuthenticatedUsers",
             "role": "roles/iam.serviceAccountUser",
         },
@@ -115,22 +115,22 @@ def test_real_mig_lab_project_produces_zero_findings_since_no_bucket_exists(): #
     # bucket at all). Identifiers replaced with placeholders below.
     real_mig_lab_bindings = [
         {
-            "resource": "//iam.googleapis.com/projects/DENYLIST_ENTRY_28/serviceAccounts/DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
+            "resource": "//iam.googleapis.com/projects/<gcp-project-id>/serviceAccounts/<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com",
             "member": "principalSet://iam.googleapis.com/projects/000000000000/locations/global/workloadIdentityPools/mcig-aws-pool/attribute.account_id/123456789012",
             "role": "roles/iam.workloadIdentityUser",
         },
         {
-            "resource": "//cloudresourcemanager.googleapis.com/projects/DENYLIST_ENTRY_28",
-            "member": "serviceAccount:DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
+            "resource": "//cloudresourcemanager.googleapis.com/projects/<gcp-project-id>",
+            "member": "serviceAccount:<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com",
             "role": "roles/cloudasset.viewer",
         },
         {
-            "resource": "//cloudresourcemanager.googleapis.com/projects/DENYLIST_ENTRY_28",
-            "member": "serviceAccount:DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com",
+            "resource": "//cloudresourcemanager.googleapis.com/projects/<gcp-project-id>",
+            "member": "serviceAccount:<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com",
             "role": "roles/iam.securityReviewer",
         },
         {
-            "resource": "//cloudresourcemanager.googleapis.com/projects/DENYLIST_ENTRY_28",
+            "resource": "//cloudresourcemanager.googleapis.com/projects/<gcp-project-id>",
             "member": "user:owner@example.com",
             "role": "roles/owner",
         },

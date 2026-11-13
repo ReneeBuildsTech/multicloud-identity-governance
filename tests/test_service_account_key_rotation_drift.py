@@ -4,7 +4,7 @@ check_service_account_key_rotation_drift() (GCP coverage expansion,
 finding type 2).
 
 Mirrors test_overly_permissive_iam_bindings.py's structure — real live
-data proves the negative case (nothing on DENYLIST_ENTRY_28 gets flagged
+data proves the negative case (nothing on <gcp-project-id> gets flagged
 today), explicitly-labeled synthetic fixture data proves the positive
 case, since the project's org policy blocks USER_MANAGED key creation
 entirely (same real constraint documented for GCP_SA_KEY_SPRAWL in
@@ -35,14 +35,14 @@ def identity_map():
 # SYSTEM_MANAGED, ~2-year validity window). Identifiers replaced with
 # placeholders below.
 REAL_MIG_LAB_KEY_METADATA = {
-    "DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com": [
+    "<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com": [
         {
             "key_id": "98cbbc29e857f87bfef073deb19e91b30746eecf",
             "key_type": "SYSTEM_MANAGED",
             "created_at": "2026-07-29T17:42:29+00:00",
         }
     ],
-    "orphan-svc@DENYLIST_ENTRY_28.iam.gserviceaccount.com": [
+    "orphan-svc@<gcp-project-id>.iam.gserviceaccount.com": [
         {
             "key_id": "00373b2ee9ff83bad6d344b4acb3182abba76b33",
             "key_type": "SYSTEM_MANAGED",
@@ -65,10 +65,10 @@ def test_real_mig_lab_project_flags_nothing_today(identity_map):
 
 def test_old_user_managed_key_is_flagged(identity_map):
     # Explicitly synthetic — see module docstring: no real user-managed
-    # key exists on DENYLIST_ENTRY_28 to test this against.
+    # key exists on <gcp-project-id> to test this against.
     findings = check_service_account_key_rotation_drift(
         {
-            "sa-old-key@DENYLIST_ENTRY_28.iam.gserviceaccount.com": [
+            "sa-old-key@<gcp-project-id>.iam.gserviceaccount.com": [
                 {"key_id": "old-key-1", "key_type": "USER_MANAGED", "created_at": "2026-05-01T00:00:00+00:00"}
             ]
         },
@@ -78,7 +78,7 @@ def test_old_user_managed_key_is_flagged(identity_map):
     assert len(findings) == 1
     finding = findings[0]
     assert finding["finding_type"] == "GCP_SA_KEY_ROTATION_DRIFT"
-    assert finding["identity"] == "sa-old-key@DENYLIST_ENTRY_28.iam.gserviceaccount.com"
+    assert finding["identity"] == "sa-old-key@<gcp-project-id>.iam.gserviceaccount.com"
     assert finding["detail"]["max_age_days"] == SERVICE_ACCOUNT_KEY_MAX_AGE_DAYS
     overdue = finding["detail"]["overdue_keys"][0]
     assert overdue["key_id"] == "old-key-1"
@@ -89,7 +89,7 @@ def test_old_user_managed_key_is_flagged(identity_map):
 def test_recent_user_managed_key_is_not_flagged(identity_map):
     findings = check_service_account_key_rotation_drift(
         {
-            "sa-fresh-key@DENYLIST_ENTRY_28.iam.gserviceaccount.com": [
+            "sa-fresh-key@<gcp-project-id>.iam.gserviceaccount.com": [
                 {"key_id": "fresh-key-1", "key_type": "USER_MANAGED", "created_at": "2026-09-01T00:00:00+00:00"}
             ]
         },
@@ -104,7 +104,7 @@ def test_old_system_managed_key_is_never_flagged(identity_map):
     # — must never be flagged regardless of age.
     findings = check_service_account_key_rotation_drift(
         {
-            "sa-old-system-key@DENYLIST_ENTRY_28.iam.gserviceaccount.com": [
+            "sa-old-system-key@<gcp-project-id>.iam.gserviceaccount.com": [
                 {"key_id": "old-system-key-1", "key_type": "SYSTEM_MANAGED", "created_at": "2026-05-01T00:00:00+00:00"}
             ]
         },
@@ -117,7 +117,7 @@ def test_old_system_managed_key_is_never_flagged(identity_map):
 def test_mapped_service_account_resolves_to_canonical_id(identity_map):
     findings = check_service_account_key_rotation_drift(
         {
-            "orphan-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com": [
+            "orphan-sa@<gcp-project-id>.iam.gserviceaccount.com": [
                 {"key_id": "k1", "key_type": "USER_MANAGED", "created_at": "2026-01-01T00:00:00+00:00"}
             ]
         },
@@ -131,7 +131,7 @@ def test_mapped_service_account_resolves_to_canonical_id(identity_map):
 def test_multiple_overdue_keys_for_same_identity_are_aggregated_into_one_finding(identity_map):
     findings = check_service_account_key_rotation_drift(
         {
-            "sa-multi-key@DENYLIST_ENTRY_28.iam.gserviceaccount.com": [
+            "sa-multi-key@<gcp-project-id>.iam.gserviceaccount.com": [
                 {"key_id": "k1", "key_type": "USER_MANAGED", "created_at": "2026-01-01T00:00:00+00:00"},
                 {"key_id": "k2", "key_type": "USER_MANAGED", "created_at": "2026-02-01T00:00:00+00:00"},
                 {"key_id": "k3", "key_type": "USER_MANAGED", "created_at": "2026-09-10T00:00:00+00:00"},  # recent, not overdue
@@ -151,7 +151,7 @@ def test_empty_key_metadata_produces_no_findings(identity_map):
 
 def test_finding_id_deterministic_across_calls(identity_map):
     data = {
-        "sa-old-key@DENYLIST_ENTRY_28.iam.gserviceaccount.com": [
+        "sa-old-key@<gcp-project-id>.iam.gserviceaccount.com": [
             {"key_id": "old-key-1", "key_type": "USER_MANAGED", "created_at": "2026-05-01T00:00:00+00:00"}
         ]
     }

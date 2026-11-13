@@ -23,7 +23,7 @@ but not for automated systemd timer execution.
 
 **Workload Identity Federation (WIF) with AWS as the external identity provider.**
 
-The RHEL VM is authenticated to AWS as `DENYLIST_ENTRY_27` (IAM user). The WIF
+The RHEL VM is authenticated to AWS as `<iam-admin-user>` (IAM user). The WIF
 configuration uses the AWS STS `AssumeRole` token as the external credential
 to exchange for a GCP access token scoped to `roles/cloudasset.viewer` and
 `roles/iam.securityReviewer` on `sc300-gcp-lab`.

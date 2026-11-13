@@ -308,7 +308,7 @@ identities (`admin-user`, `guest-eve`, `guest-svc`, `guest-frank`) simply
 don't exist as real IAM users in the shared account; `orphan-drift-user`
 exists but has zero access keys (its inactive key was already deleted by
 MIG's own remediation testing — see the "First Successful End-to-End
-Remediation Run" entry earlier in this log); `DENYLIST_ENTRY_27` has a real active
+Remediation Run" entry earlier in this log); `<iam-admin-user>` has a real active
 key but is this environment's own legitimate, actively-used operational
 credential, not a plausible finding for either tool. **The join
 capability is real and code-verified. No honest live-fired example
@@ -413,13 +413,13 @@ live)".
    `google_iam_workload_identity_pool_provider.mcig_aws_provider`, real
    AWS-account federation (`attribute_mapping` keys off `assertion.arn`/
    `assertion.account`). No `google_service_account` resource exists
-   anywhere in this repo's Terraform — `DENYLIST_ENTRY_29` and `orphan-svc`
+   anywhere in this repo's Terraform — `<service-account-name>` and `orphan-svc`
    were created manually, out-of-band from IaC.
 3. **What NHIs actually exist, live**: `gcloud iam service-accounts list
-   --project=DENYLIST_ENTRY_28` (once IAM permissions were resolved, below)
+   --project=<gcp-project-id>` (once IAM permissions were resolved, below)
    returned exactly two real, enabled service accounts:
-   `DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com` and
-   `orphan-svc@DENYLIST_ENTRY_28.iam.gserviceaccount.com`. No k8s or AWS IAM
+   `<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com` and
+   `orphan-svc@<gcp-project-id>.iam.gserviceaccount.com`. No k8s or AWS IAM
    role enumeration was performed — out of scope, named below.
 4. **Whether existing finding types generalize**: none do cleanly.
    `ORPHANED_ACCOUNT`, `MISSING_MFA`, and `INACTIVE_CREDENTIAL` all encode
@@ -432,7 +432,7 @@ live)".
 5. **Proposed scope**: a new `UNGOVERNED_SERVICE_ACCOUNT` finding type,
    GCP-only, reusing `IDENTITY_MAP_DRIFT`'s comparison pattern — approved
    by the user as scoped, with an explicit live-fire gate on
-   `DENYLIST_ENTRY_29` before proceeding further.
+   `<service-account-name>` before proceeding further.
 
 ### Built: `check_ungoverned_service_accounts()`
 
@@ -463,14 +463,14 @@ patched around:
   `iam.googleapis.com` and `cloudasset.googleapis.com`; raw `/dev/tcp`
   connections to port 443 succeeded for both.
 - Ruled out API-not-enabled: `gcloud services list --enabled
-  --project=DENYLIST_ENTRY_28` confirmed `iam.googleapis.com` enabled.
+  --project=<gcp-project-id>` confirmed `iam.googleapis.com` enabled.
 - **Root cause #1, confirmed live**: `gcloud projects get-iam-policy
-  DENYLIST_ENTRY_28` showed `DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com`
+  <gcp-project-id>` showed `<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com`
   held only `roles/cloudasset.viewer` project-wide — no IAM Admin API
   grant at all. Per explicit user approval, fixed with:
   ```
-  gcloud projects add-iam-policy-binding DENYLIST_ENTRY_28 \
-    --member="serviceAccount:DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com" \
+  gcloud projects add-iam-policy-binding <gcp-project-id> \
+    --member="serviceAccount:<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com" \
     --role="roles/iam.securityReviewer" \
     --condition=None
   ```
@@ -513,7 +513,7 @@ in its preamble (documented there since Phase 4.4, for the same
 WIF-auth-chain reason) — the gap was purely an artifact of ad hoc
 diagnostic shells inside this session, not a real gap in the pipeline.
 
-### Finding: `DENYLIST_ENTRY_29` was itself under-governed
+### Finding: `<service-account-name>` was itself under-governed
 
 Stated plainly, not softened: the reconciliation engine could audit AWS
 credential hygiene, GCP key sprawl, and Okta drift, but until this
@@ -522,7 +522,7 @@ project — including the identity it itself runs as. The entitlement
 engine did not track the identity it itself runs as. Confirmed live and
 end-to-end (not just in a standalone probe) via a real
 `scripts/run_reconciliation.sh` run: `UNGOVERNED_SERVICE_ACCOUNT` fired on
-`DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com`, exactly the
+`<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com`, exactly the
 proof-of-concept the user gated this whole check's credibility on.
 
 ### A second, unplanned finding surfaced by the live run
@@ -530,17 +530,17 @@ proof-of-concept the user gated this whole check's credibility on.
 The live run produced **two** `UNGOVERNED_SERVICE_ACCOUNT` findings, not
 one:
 ```
-DENYLIST_ENTRY_29@DENYLIST_ENTRY_28.iam.gserviceaccount.com  — expected, the gate above
-orphan-svc@DENYLIST_ENTRY_28.iam.gserviceaccount.com        — not anticipated
+<service-account-name>@<gcp-project-id>.iam.gserviceaccount.com  — expected, the gate above
+orphan-svc@<gcp-project-id>.iam.gserviceaccount.com        — not anticipated
 ```
 Root cause: the *working-tree* `identity_map.json` (uncommitted — this
 file already showed as modified in `git status` before Sub-wave 4 began,
 part of pre-existing in-progress edits, not something this sub-wave
 touched) maps `orphan-svc`'s `gcp_identity` to
-`orphan-svc@DENYLIST_ENTRY_28.iam.gserviceaccount.com`. Checked against `HEAD`
+`orphan-svc@<gcp-project-id>.iam.gserviceaccount.com`. Checked against `HEAD`
 (`git show HEAD:config/identity_map.json`) to see whether this was always
 wrong: it wasn't. The **committed** version has the correct value,
-`orphan-svc@DENYLIST_ENTRY_28.iam.gserviceaccount.com`, exactly matching the
+`orphan-svc@<gcp-project-id>.iam.gserviceaccount.com`, exactly matching the
 live GCP SA. So this isn't a stale fixture that was never filled in —
 it's a real value that got overwritten with a wrong one by unrelated,
 uncommitted local edits already in progress in the working tree (the same
@@ -565,13 +565,13 @@ in-progress edit should be aware it currently regresses this one field.
 
 Removed a dead duplicate `GCP_LAB_PROJECT_ID` entry (an old placeholder
 value, `multicloud-identity-gov`, followed later in the file by the real
-value, `DENYLIST_ENTRY_28`) — `.env` is gitignored (`git check-ignore .env`
+value, `<gcp-project-id>`) — `.env` is gitignored (`git check-ignore .env`
 confirms), so this never shows in a diff, but it's a real runtime fix:
 `python-dotenv` resolves duplicate keys to the **last** occurrence in the
 file (confirmed empirically), so today's behavior was already correct —
 but a duplicate key with conflicting values is a landmine for the next
 editor who doesn't know that resolution rule. Verified post-fix
-`load_dotenv()` still resolves to `DENYLIST_ENTRY_28`.
+`load_dotenv()` still resolves to `<gcp-project-id>`.
 
 Found but **not fixed**, flagged only: `GCP_SECRET_ARN` is also
 duplicated (an unfilled placeholder ARN followed later by the real one) —
@@ -583,7 +583,7 @@ placeholders (not duplicated, just never replaced with real values).
 
 New `tests/test_ungoverned_service_accounts.py` (6 tests, mirroring
 `test_identity_map_drift.py`'s structure): mapped-live-SA produces no
-finding, unmapped live SA (`DENYLIST_ENTRY_29`, the real identity) produces
+finding, unmapped live SA (`<service-account-name>`, the real identity) produces
 exactly one correctly-typed finding, multiple unmapped SAs all flagged,
 empty live set produces nothing, finding detail shape, deterministic
 `finding_id` across calls.
@@ -629,7 +629,7 @@ Reconciliation complete: 14 findings
 reconcile.py exited with code: 0
 ```
 Queried the ledger directly to confirm the two `UNGOVERNED_SERVICE_ACCOUNT`
-rows match exactly what's documented above (`DENYLIST_ENTRY_29` and
+rows match exactly what's documented above (`<service-account-name>` and
 `orphan-svc`, both real live GCP SA emails, both with reason `"Live,
 enabled GCP service account has no entry in identity_map.json"`).
 

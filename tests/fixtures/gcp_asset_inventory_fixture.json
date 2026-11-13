@@ -1,5 +1,5 @@
 {
-  "orphan-sa@DENYLIST_ENTRY_28.iam.gserviceaccount.com": [
+  "orphan-sa@<gcp-project-id>.iam.gserviceaccount.com": [
     {"key_type": "USER_MANAGED", "key_id": "fixture-key-001"}
   ]
 }

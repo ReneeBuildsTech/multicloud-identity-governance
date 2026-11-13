@@ -8,7 +8,7 @@
 # global, so we just reference it by its literal name; no data source
 # needed for that part.
 #
-# IAM note: this project's execution identity (DENYLIST_ENTRY_27) writes here via its
+# IAM note: this project's execution identity (<iam-admin-user>) writes here via its
 # existing AdministratorAccess grant (see ADR-008's consequences section) —
 # no new IAM resource is added here. The org-siem-logs bucket policy is
 # owned by the other project's terraform and intentionally not touched.

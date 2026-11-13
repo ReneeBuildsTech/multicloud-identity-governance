@@ -108,7 +108,7 @@ data lake.**
   `true`) and a configured `SHARED_DATA_LAKE_BUCKET`, skipped with a log
   line rather than an error if either is missing.
 - **No new IAM resource**: writes ride on MIG's existing execution
-  identity, `DENYLIST_ENTRY_27`, and its existing `AdministratorAccess` grant. The
+  identity, `<iam-admin-user>`, and its existing `AdministratorAccess` grant. The
   `.tf` file's own comment flags this rather than staying silent about
   it; it is expanded on below as its own named consequence, not resolved
   here.
@@ -127,7 +127,7 @@ data lake.**
 ## Consequences
 
 - **This export rides on a broad, general-purpose credential, not a
-  scoped one.** `DENYLIST_ENTRY_27`'s `AdministratorAccess` grant is what actually
+  scoped one.** `<iam-admin-user>`'s `AdministratorAccess` grant is what actually
   allows `export_to_shared_lake()` to write into another project's S3
   bucket — no IAM policy anywhere in MIG's Terraform grants this
   specifically, and no scoped role or cross-account trust relationship
@@ -151,7 +151,7 @@ data lake.**
   `ADR-008` was cited by name in code for that same span before this
   document existed. That gap is now closed, but it's the same category of
   drift this wave has repeatedly caught elsewhere (the missing
-  `sns_log_review.tf` IAM policy, `DENYLIST_ENTRY_29`'s own governance gap)
+  `sns_log_review.tf` IAM policy, `<service-account-name>`'s own governance gap)
   — a real decision, correctly implemented, whose paper trail lagged the
   system it described.
 - **A schema choice made once is now a constraint on two tables.**
