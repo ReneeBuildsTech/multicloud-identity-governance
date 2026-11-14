@@ -7,7 +7,7 @@
 
 The Python reconciliation engine running on the RHEL VM must authenticate to
 GCP Cloud Asset Inventory and IAM APIs to enumerate service accounts in the
-`sc300-gcp-lab` project. GCP offers two primary authentication mechanisms for
+`<original-lab-project-id>` project. GCP offers two primary authentication mechanisms for
 non-interactive workloads:
 
 1. Service account key file (JSON) — a long-lived credential downloaded and
@@ -26,7 +26,7 @@ but not for automated systemd timer execution.
 The RHEL VM is authenticated to AWS as `<iam-admin-user>` (IAM user). The WIF
 configuration uses the AWS STS `AssumeRole` token as the external credential
 to exchange for a GCP access token scoped to `roles/cloudasset.viewer` and
-`roles/iam.securityReviewer` on `sc300-gcp-lab`.
+`roles/iam.securityReviewer` on `<original-lab-project-id>`.
 
 The GCP WIF configuration (provider + attribute mapping) is stored in AWS
 Secrets Manager alongside the Okta token — single secrets management plane

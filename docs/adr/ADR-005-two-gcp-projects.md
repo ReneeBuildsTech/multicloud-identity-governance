@@ -14,13 +14,13 @@ separated into two projects (cleaner IAM boundary).
 
 ## Decision
 
-**Two GCP projects: `reneebuilds-hosting` and `sc300-gcp-lab`.**
+**Two GCP projects: `reneebuilds-hosting` and `<original-lab-project-id>`.**
 
 ## Consequences
 
 **Positive:**
 - Clean IAM boundary: the reconciliation service account's
-  `roles/cloudasset.viewer` scope on `sc300-gcp-lab` cannot reach
+  `roles/cloudasset.viewer` scope on `<original-lab-project-id>` cannot reach
   production hosting resources in `reneebuilds-hosting`
 - Billing separation: production hosting costs tracked independently
   from lab resource usage
@@ -37,7 +37,7 @@ separated into two projects (cleaner IAM boundary).
 
 
 ## Revision Note (2026-07-29)
-`sc300-gcp-lab` deleted and replaced with `<gcp-project-id>` prior to Phase 4 build.
+`<original-lab-project-id>` deleted and replaced with `<gcp-project-id>` prior to Phase 4 build.
 All Phase 4+ references to the lab project use the new project ID. Original
-project ID retained above for historical accuracy; not functionally relevant
+project ID is redacted throughout this record; not functionally relevant
 going forward. Hosting project (`reneebuilds-hosting`) unaffected.
