@@ -51,7 +51,7 @@ This is documenting a decision already made and already implemented, not
 proposing a new one. The table this ADR describes
 (`okta_siem_db.mcig_governance_findings`) was manually created on
 2026-08-04 — a real Glue console registration, recorded in
-`SCREENSHOT_LOG.md`'s "Phase E: Cross-Project Shared Lake Verification &
+the since-removed screenshot log's "Phase E: Cross-Project Shared Lake Verification &
 Correlation" — before any Terraform for it existed. (Whether that same
 session's join query genuinely returned correlated rows, as its own
 screenshot description claims, is addressed honestly in Consequences
@@ -65,7 +65,7 @@ pattern later named explicitly for the GCP service accounts in Sub-wave
 4's `UNGOVERNED_SERVICE_ACCOUNT` work. `ADR-008` was referenced by name in
 code comments and commit messages from that point forward
 (`scripts/config.py`, `scripts/s3_ingest.py`, `terraform/variables.tf`,
-`BUILD_LOG.md`, `SCREENSHOT_LOG.md`) — this document is the ADR those
+`BUILD_LOG.md`, and the since-removed screenshot log) — this document is the ADR those
 references were always pointing at, written now rather than at the time.
 
 ## Decision
@@ -164,7 +164,7 @@ data lake.**
   rediscovered as a surprise.
 - **Two records from different points across this repo's multi-session
   build history, each reflecting the system's state at the moment it was
-  written.** `SCREENSHOT_LOG.md`'s Phase E entries (2026-08-04) record an
+  written.** The since-removed screenshot log's Phase E entries (2026-08-04) record an
   earlier working join — a screenshot captioned "Athena Web Console
   rendering correlated row results proving ADR-008 schema unification
   across project boundaries." A later `BUILD_LOG.md` entry ("Cross-Project

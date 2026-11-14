@@ -147,10 +147,10 @@ backlog:
 - API token rotated same-day to capture missed confirmation screenshot; no functional impact, old token revoked
 
 ## Screenshot Workflow
-Screenshots captured to Windows host (C:\Users\RSysAdmin\Desktop\Studies\
-Multicloud Identity Governance\MIG Screenshots) during build, reviewed for
-sensitive info at project end, then transferred into docs/screenshots/ in
-the repo. SCREENSHOT_LOG.md tracks capture status only, not repo presence.
+Screenshots were captured to a separate folder on the Windows host during the
+build and reviewed for sensitive info at project end. They are not included in
+this repository, and the capture-status log (`SCREENSHOT_LOG.md`) has since
+been removed.
 
 ## GCP Org Policy Constraint — Service Account Key Creation Blocked
 `orphan-svc` service account created successfully, but user-managed key
