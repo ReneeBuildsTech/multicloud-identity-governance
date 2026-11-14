@@ -227,7 +227,7 @@ default encryption). s3_ingest.py successfully pushes ledger findings as
 JSON Lines to a date-partitioned S3 key structure
 (findings/year=Y/month=M/day=D/run_{timestamp}.jsonl), ready for Athena
 querying in Phase 6. Confirmed `<iam-admin-user>` has sufficient S3 access via the
-infra-administrators group — worth noting as a least-privilege gap for
+platform-admins group — worth noting as a least-privilege gap for
 the SCALING.md writeup, since this is broader access than a scoped
 reconciliation identity would need in a production environment.
 
