@@ -178,7 +178,7 @@ the GCP_SA_KEY_SPRAWL approach.
 
 ## AWS Client — MFA Check Moved to Live API
 Discovered IAM credential reports only refresh once every 4 hours, causing
-stale mfa_active values after remediating <iam-admin-user>. Fixed by having
+stale mfa_active values after remediating `<iam-admin-user>`. Fixed by having
 get_findings_data() call list_mfa_devices() directly for MFA status
 instead of trusting the cached credential report column. Access key
 status still sourced from the credential report, since key rotation/usage
@@ -192,7 +192,7 @@ just a workaround for the stale-data symptom.
    AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_REGION as environment
    variables manually for local dev testing. Needs a proper solution before
    reconcile.py runs unattended via systemd (Phase 4.9) — flagged for later.
-2. Cloud Asset API was never enabled on <gcp-project-id> (separate from the
+2. Cloud Asset API was never enabled on `<gcp-project-id>` (separate from the
    three APIs enabled in Phase 4.2 for WIF itself). Enabled via
    `gcloud services enable cloudasset.googleapis.com --project=<gcp-project-id>`.
 
@@ -205,7 +205,7 @@ Confirms the fixture-based GCP_SA_KEY_SPRAWL simulation approach is sound.
 diff.py validated against real Okta + AWS + GCP data (no fixtures).
 Produced exactly the 4 expected findings with zero false positives:
 - ORPHANED_ACCOUNT (orphan-drift-user, orphan-svc)
-- MISSING_MFA (orphan-drift-user only — <iam-admin-user> correctly excluded post-remediation)
+- MISSING_MFA (orphan-drift-user only — `<iam-admin-user>` correctly excluded post-remediation)
 - INACTIVE_CREDENTIAL (orphan-drift-user)
 No GCP_SA_KEY_SPRAWL, consistent with the org-policy-blocked key creation.
 This is the first point where the reconciliation engine's core detection
@@ -226,7 +226,7 @@ Created mcig-data-lake-123456789012 bucket (public access blocked, AES256
 default encryption). s3_ingest.py successfully pushes ledger findings as
 JSON Lines to a date-partitioned S3 key structure
 (findings/year=Y/month=M/day=D/run_{timestamp}.jsonl), ready for Athena
-querying in Phase 6. Confirmed <iam-admin-user> has sufficient S3 access via the
+querying in Phase 6. Confirmed `<iam-admin-user>` has sufficient S3 access via the
 infra-administrators group — worth noting as a least-privilege gap for
 the SCALING.md writeup, since this is broader access than a scoped
 reconciliation identity would need in a production environment.
@@ -312,7 +312,7 @@ Glue/Athena registration) is now fully complete.
 ## Drift Subject Refreshed for Phase 4.11 Recording
 orphan-drift-user's original access key was already remediated (deleted)
 during Phase 4.5 testing. Created a fresh access key and immediately
-deactivated it (<access-key-id>) to restore a genuine
+deactivated it (`<access-key-id>`) to restore a genuine
 INACTIVE_CREDENTIAL finding for the master asciinema recording, so the
 demo shows real detection and remediation rather than a replay of
 already-resolved findings.
