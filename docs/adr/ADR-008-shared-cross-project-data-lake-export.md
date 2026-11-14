@@ -4,7 +4,7 @@
 **Status:** Accepted — see naming note below
 
 > **Naming note (2026-09-07):** The companion project referenced throughout
-> this document as `project-3-okta-siem-stage2` was renamed to
+> this document was renamed (from an earlier working name) to
 > `okta-aws-siem-stage2`, matching its Stage 1 sibling's naming
 > (`okta-aws-siem`). Nothing about this ADR's decision, the shared bucket
 > (`org-siem-logs`), or the Glue catalog (`okta_siem_db`) changed — only the
@@ -38,7 +38,7 @@ queryable via Athena. That closed the loop for this project in isolation.
 
 It didn't answer a different, real question this portfolio needed
 answered: whether a governance finding in MIG and a raw identity-provider
-event in a companion project (`project-3-okta-siem-stage2`, which already
+event in a companion project (`okta-aws-siem-stage2`, which already
 had a working `okta_siem_logs` Glue table of real Okta System Log events)
 could be correlated against each other — a governance finding paired with
 the actual session/token activity around it, the kind of join a real ITDR
@@ -76,7 +76,7 @@ data lake.**
 
 - **Ownership boundary, enforced in Terraform, not just convention**:
   `shared_lake_export.tf` references the shared bucket
-  (`org-siem-logs`, owned by `project-3-okta-siem-stage2`'s own Terraform
+  (`org-siem-logs`, owned by `okta-aws-siem-stage2`'s own Terraform
   state) via an `aws_s3_bucket` **data source** — a read-only lookup —
   never a `resource`. MIG's Terraform does not manage that bucket's
   lifecycle, policy, or existence. The Glue database itself

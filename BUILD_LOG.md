@@ -520,7 +520,7 @@ had no `.js` extension at all, meaning `asciinema-player.min.js` had
 never actually deployed despite being committed weeks earlier — fixed
 in the same change.
 
-## DNS Cutover — GitHub Pages to GCP (P5_tf_dns_cutover_ghpages_to_gcp)
+## DNS Cutover — GitHub Pages to GCP
 First recorded attempt failed cleanly: `record_demo.sh` spawns a fresh
 subshell, so `CF_ZONE`/`CF_TOKEN` (exported in an earlier terminal) weren't
 present — all 4 apex A-record deletions failed with empty credentials, and
@@ -682,7 +682,7 @@ overclaiming an established cross-project pattern: this was the first
 real query ever run against the join, and it surfaced a schema defect
 nobody had previously exercised.
 
-Fix applied in P3 (`project-3-okta-siem-stage2`, commit `8562493`... see
+Fix applied in `okta-aws-siem-stage2` (see
 that repo's own build log for the fix commit and full verification
 sequence). Confirmed via re-run: real joined rows returned, e.g.
 `frank-true` (`ORPHANED_ACCOUNT`, `IDENTITY_MAP_DRIFT`) correctly matched
