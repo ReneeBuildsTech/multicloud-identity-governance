@@ -224,7 +224,7 @@ pip install -r requirements.txt -r requirements-dev.txt   # dev file: pytest, ne
 # 4. Configure
 cp .env.example .env
 # Required vars include AWS_REGION, AWS_ACCOUNT_ID, S3_DATA_LAKE_BUCKET,
-# OKTA_ORG_URL, OKTA_SECRET_ARN, GCP_LAB_PROJECT_ID, GCP_SECRET_ARN,
+# OKTA_ORG_URL, OKTA_SECRET_ARN, GCP_LAB_PROJECT_ID, LAB_ADMIN_IAM_USER, GCP_SECRET_ARN,
 # GLUE_DATABASE, ATHENA_RESULTS_BUCKET — see .env.example for the full list
 
 # 5. Terraform — applied as separate concerns, not one root module
