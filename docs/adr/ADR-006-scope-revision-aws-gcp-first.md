@@ -63,16 +63,15 @@ Concretely, for the initial build:
   a clean initial build: it demonstrates the ability to extend a working
   system's identity-plane abstraction without a rewrite, rather than only
   the ability to build from a blank slate
-- Does not require SC-300 certification alignment to have portfolio value —
+- Does not require Microsoft-specific coverage to have portfolio value —
   the reconciliation engine, ADR discipline, and evidence-driven build
   process are the load-bearing skills being demonstrated, not Microsoft
   product familiarity specifically
 
 **Negative:**
-- Loses direct SC-300 exam-objective alignment (PIM, Conditional Access,
-  Access Reviews, B2B guest lifecycle) for this build. If SC-300
-  certification remains a goal independent of this project, that path is
-  unaffected by this decision — it would need to be pursued separately
+- Loses direct coverage of Entra ID features (PIM, Conditional Access,
+  Access Reviews, B2B guest lifecycle) for this build. If that coverage is
+  wanted later, it would need to be pursued separately
 - Downstream repos (`okta-siem-stage2`, `iam-auditor-ai`) that already
   cross-reference this project's "tri-cloud scope" need their README
   references updated to avoid overstating current scope
@@ -89,7 +88,7 @@ The project is renamed from `entra-multicloud-governance` to
 portfolio headers as **"Multicloud Identity Governance & Entitlement
 Engine"**. This removes any implied Microsoft-specific dependency from the
 name itself, independent of whether Phase 7 (Entra ID) is ever built. The
-local working directory is renamed from `~/sc300-multicloud` to
+local working directory is renamed to
 `~/multicloud-identity-governance` to match, with no code changes required —
 `record_demo.sh` and `session_start.sh` resolve their own path via
 `BASH_SOURCE` rather than a hardcoded directory name.
@@ -102,10 +101,10 @@ license-purchase gate on the existing one):
   engine's diff logic — extension, not rewrite
 - Restore original Phase 0–3 steps (tenant, App Registration, PIM,
   Conditional Access, B2B guests) as documented in
-  `SC300_Multicloud_Walkthrough_v3.md`, which remains valid reference
-  material for this future work
+  a separate walkthrough kept outside this repository, which remains valid
+  reference material for this future work
 
-  > **Correction (2026-10-31):** `SC300_Multicloud_Walkthrough_v3.md` is not part of this repository.
+  > **Correction (2026-10-31):** The walkthrough cited above is not part of this repository.
 - Re-promote canonical source of truth from Okta back to Entra ID per the
   original ADR-001 rationale, or explicitly decide to keep Okta as canonical
   and treat Entra ID as a reconciled plane like AWS/GCP — this decision

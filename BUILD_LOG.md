@@ -66,7 +66,7 @@ the eventual blog post series, particularly the "derailment" post.
 - Plan made to close the account entirely (`account.microsoft.com` → Close
   account) and attempt a genuinely clean signup with new email, phone,
   card, and device — full identity-signal separation
-- Considered dropping Azure/SC-300 entirely in favor of an AWS+GCP-only
+- Considered dropping Azure entirely in favor of an AWS+GCP-only
   project scope
 
 ## Day 6 — Scope Decision
@@ -75,16 +75,15 @@ the eventual blog post series, particularly the "derailment" post.
   documented future Phase 7.** Full reasoning captured in ADR-006.
 - Reasoning: the project's core engineering contribution (reconciliation
   logic, ADR discipline, cross-cloud auth strategy) doesn't require Entra
-  ID specifically to demonstrate; SC-300 alignment was a bonus framing, not
-  the load-bearing value; six days spent fighting a platform's onboarding
-  flow is not a good trade for a portfolio piece meant to demonstrate
-  engineering judgment
+  ID specifically to demonstrate; six days spent fighting a platform's
+  onboarding flow is not a good trade for a portfolio piece meant to
+  demonstrate engineering judgment
 - All 10 non-Azure-dependent Phase 0 steps (already completed under the
   original scope) confirmed to require zero rework under the new scope
 - Project renamed: `entra-multicloud-governance` (planned, never actually
   created on GitHub) → `multicloud-identity-governance`, display title
   "Multicloud Identity Governance & Entitlement Engine"
-- Local working directory renamed `sc300-multicloud` →
+- Local working directory renamed to
   `multicloud-identity-governance`
 - Canonical source of truth revised: Entra ID → Okta (ADR-001 superseded
   in part by ADR-006)
@@ -124,8 +123,7 @@ backlog:
 - Handoff summary rewritten to reflect the scope decision rather than an
   Azure-blocker-in-progress framing
 - Project Summary retitled and revised (v5 → v6): dropped tri-cloud/4-plane
-  language throughout, added ADR-007 and Phase 6.5 to Key Numbers/ADR table,
-  removed SC-300 from near-term certification sequencing
+  language throughout, added ADR-007 and Phase 6.5 to Key Numbers/ADR table
 - `SCREENSHOT_LOG.md` recreated: Phase 0 marked complete, Phase 1–3 marked
   deferred (not deleted), Phase 4 checklist rewritten for Okta-based
   findings, Phase 6.5 checklist added
@@ -138,7 +136,7 @@ backlog:
 
 ## Open Items Going Into Next Session
 
-- [ ] Confirm local folder actually renamed `sc300-multicloud` →
+- [ ] Confirm local folder actually renamed to
       `multicloud-identity-governance` (was planned, not confirmed executed)
 - [ ] Confirm original Microsoft/Azure account closure was completed
 - [ ] Commit all revised ADRs (001, 002, 004, 007) and new docs

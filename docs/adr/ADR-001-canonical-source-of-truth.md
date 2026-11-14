@@ -42,7 +42,6 @@ those systems. Entra ID account state drives all remediation actions.
 - Remediation actions are deterministic: if Entra says disabled, the engine
   disables everywhere else
 - Aligns with Microsoft's identity-first, cloud-native governance model
-  (SC-300 exam objective: Entra ID as the central identity plane)
 
 **Negative:**
 - If Entra ID itself has stale or incorrect data, orphan detection will

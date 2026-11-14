@@ -1,8 +1,8 @@
 #!/bin/bash
 # session_start.sh
-# Idempotent 6-check session initialization for sc300-multicloud v2.
+# Idempotent 6-check session initialization for multicloud-identity-governance v2.
 # Run at the start of every work session:
-#   bash ~/sc300-multicloud/scripts/session_start.sh
+#   bash ~/multicloud-identity-governance/scripts/session_start.sh
 
 set -euo pipefail
 
@@ -15,7 +15,7 @@ VENV_ACTIVATE="${PROJECT_DIR}/venv/bin/activate"
 [ -z "${AWS_ACCOUNT_ID:-}" ] && echo "[FAIL] AWS_ACCOUNT_ID not set — check .env" && exit 1
 
 echo "=============================================="
-echo " SC300 Multicloud v2 — Session Startup"
+echo " Multicloud Identity Governance v2 — Session Startup"
 echo " $(date)"
 echo "=============================================="
 
