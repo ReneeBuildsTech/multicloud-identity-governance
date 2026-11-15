@@ -333,6 +333,8 @@ multicloud-identity-governance/
 |---|---|---|
 | iam-auditor-ai | [ReneeBuildsTech/iam-auditor-ai](https://github.com/ReneeBuildsTech/iam-auditor-ai) | ITDR Wave peer — shared Alertmanager routing (`keycloak` namespace) and a cross-project Athena correlation dashboard (`mcig_governance_findings` ⋈ `iam_auditor_findings`, hosted in this repo's Grafana). No live correlation rows yet; see Known Limitations. |
 | okta-aws-siem-stage2 | [ReneeBuildsTech/okta-aws-siem-stage2](https://github.com/ReneeBuildsTech/okta-aws-siem-stage2) | Owns the shared `org-siem-logs` S3 bucket and Glue catalog this repo exports into (`ADR-008`); also the source of the Okta session/token signal panel — live, not stopped, until okta-aws-siem's poller was paused on 2026-10-16; rows are duplicate-heavy, see `ADR-008`'s correction note; not fixed as of this note |
+| ciem-engine | [ReneeBuildsTech/ciem-engine](https://github.com/ReneeBuildsTech/ciem-engine) | Platform sibling: least-privilege recommendations from effective permissions; correlates with this repo's findings (the tests use synthetic findings today) |
+| zero-trust-mcp | [ReneeBuildsTech/zero-trust-mcp](https://github.com/ReneeBuildsTech/zero-trust-mcp) | Platform sibling: zero-trust access-control proxy for MCP servers; its audit output is designed to pair with this repo's and ciem-engine's findings (exporter-only) |
 
 **Note on repository history:** History was rewritten before public release to remove environment-specific identifiers.
 
