@@ -150,6 +150,9 @@ Three things, all built and verified live:
   DynamoDB cursor), that the source pipeline was actually stopped, not
   merely quiet. Labeled a historical snapshot in the panel title itself,
   not just in this repo's docs.
+  **Revision note (2026-11-20):** "actually stopped" is superseded; see the
+  revision note on `okta_siem_logs` further down. The panel now reads the
+  deduplicated `okta_siem_logs_dedup` view.
 
 This act is the actual "ITDR" payoff: two independently built detection
 engines now share one response layer and one correlation surface. The
@@ -206,6 +209,11 @@ themselves to govern the non-human identity running the governance engine.
   lab's current data (Act 4).
 - `okta_siem_logs` is a static historical snapshot, not a live feed, and
   its source pipeline is confirmed stopped, not merely quiet (Act 4).
+  **Revision note (2026-11-20):** "confirmed stopped" is superseded. Rows
+  were still arriving through 2026-10-16 from a hand-deployed poller on
+  okta-aws-siem-stage2's EC2 instance, whose timer was paused that day, so
+  the table is a static snapshot as of that date. The panel now reads the
+  deduplicated `okta_siem_logs_dedup` view (see `ADR-008`'s revision note).
 - NHI governance covers exactly one identity class (GCP service accounts)
   of several real ones (AWS IAM roles, k8s RBAC) that remain unaddressed
   (Act 5).

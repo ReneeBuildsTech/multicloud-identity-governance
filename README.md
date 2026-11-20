@@ -178,7 +178,8 @@ I'd rather list what isn't proven than let a green test count imply it is. Tests
 - **`RemediationEngine` has no production trigger.** Only `tests/test_circuit_breaker.py` instantiates it, and `run_reconciliation.sh` calls only `reconcile.py`. The circuit breaker and `INACTIVE_CREDENTIAL` auto-remediation are tested, but nothing invokes them on a schedule today.
 - **`ADR-004` is out of date against `remediate.py`.** Its statement that Okta deactivation is the sole automated remediation action no longer matches `AUTO_REMEDIATE_TYPES` / `ALERT_ONLY_TYPES`. I've noted this in the ADR's own revision note.
 - **Cross-project correlation hasn't fired a live row yet.** The join (`mcig_governance_findings` ⋈ `iam_auditor_findings`) works and is code-verified, but my lab's flagged identities don't overlap with real IAM users in the shared AWS account.
-- **`okta_siem_logs`** (okta-aws-siem-stage2's data, behind the session/token signal panel) was live, not stopped, until okta-aws-siem's upstream poller was paused on 2026-10-16. Its rows include heavy duplication — measured at 9,828 rows against 26 distinct events over 2026-10-10 through 2026-10-16 — and the panel's own outer `SELECT DISTINCT` is what keeps its output correct despite that. See `ADR-008`'s correction note for the cause; not fixed as of this note.
+- **`okta_siem_logs`** (okta-aws-siem-stage2's data, behind the session/token signal panel). When I wrote this, rows were still arriving from a hand-deployed poller on okta-aws-siem-stage2's EC2 instance, and they carried heavy duplication — measured at 9,828 rows against 26 distinct events across the 2026-10-10 through 2026-10-16 date partitions (two of the 26 were published on 2026-10-08). That poller's timer was paused on 2026-10-16, so no new rows arrive. On 2026-10-19 okta-aws-siem-stage2 added a `uuid` column and a Terraform-managed `okta_siem_logs_dedup` view that keeps one row per `uuid` (falling back to a key built from `target` and `published` when `uuid` is null; `ADR-008`'s correction note covers the cause), and the panel now queries that view; the base table still holds the duplicate rows. The panel's outer `SELECT DISTINCT` is kept as a guard on the join.
+- **Meta-monitoring runs on the same VM it watches.** The heartbeat timer, Prometheus and Alertmanager all run on the one RHEL 10 VM that runs the reconciliation timer, so a VM outage silences all of them together. `Persistent=true` only catches up the missed reconciliation run once the VM is back. The heartbeat covers a stalled or failing pipeline, not a host that is down.
 - **Live vs. synthetic verification varies by GCP finding type.** Only one of the five below has a fully live-verified positive case:
 
   | Finding type | Positive case | Negative case |
@@ -256,7 +257,7 @@ ansible-playbook -i ansible/inventory/hosts.ini \
 ## Verification
 
 ```bash
-# Full test suite — 110 tests (set the variables listed in .env.example first)
+# Full test suite — 112 tests (set the variables listed in .env.example first)
 source venv/bin/activate && python -m pytest tests/ -q
 
 # Run a real reconciliation
@@ -297,7 +298,7 @@ multicloud-identity-governance/
 │   ├── generate_risk_narrative.py  # Optional Bedrock AI narrative — standalone, not core
 │   ├── config.py                   # Env var + Secrets Manager resolution
 │   └── clients/                    # okta_client.py, aws_client.py, gcp_client.py
-├── tests/                          # 110 tests — diff, remediation, idempotency, failure
+├── tests/                          # 112 tests — diff, remediation, idempotency, failure
 │                                    # injection, circuit breaker, identity-map drift,
 │                                    # log review, shared export, ungoverned service accounts,
 │                                    # overly-permissive IAM bindings, SA key rotation drift,
@@ -332,7 +333,7 @@ multicloud-identity-governance/
 | Project | Repo | Relationship |
 |---|---|---|
 | iam-auditor-ai | [ReneeBuildsTech/iam-auditor-ai](https://github.com/ReneeBuildsTech/iam-auditor-ai) | ITDR Wave peer — shared Alertmanager routing (`keycloak` namespace) and a cross-project Athena correlation dashboard (`mcig_governance_findings` ⋈ `iam_auditor_findings`, hosted in this repo's Grafana). No live correlation rows yet; see Known Limitations. |
-| okta-aws-siem-stage2 | [ReneeBuildsTech/okta-aws-siem-stage2](https://github.com/ReneeBuildsTech/okta-aws-siem-stage2) | Owns the shared `org-siem-logs` S3 bucket and Glue catalog this repo exports into (`ADR-008`); also the source of the Okta session/token signal panel — live, not stopped, until okta-aws-siem's poller was paused on 2026-10-16; rows are duplicate-heavy, see `ADR-008`'s correction note; not fixed as of this note |
+| okta-aws-siem-stage2 | [ReneeBuildsTech/okta-aws-siem-stage2](https://github.com/ReneeBuildsTech/okta-aws-siem-stage2) | Owns the shared `org-siem-logs` S3 bucket and Glue catalog this repo exports into (`ADR-008`); also the source of the Okta session/token signal panel, which now reads its `okta_siem_logs_dedup` view (added 2026-10-19) rather than the duplicate-heavy base table; its ingest poller was paused on 2026-10-16 (see `ADR-008`'s correction note) |
 | ciem-engine | [ReneeBuildsTech/ciem-engine](https://github.com/ReneeBuildsTech/ciem-engine) | Platform sibling: least-privilege recommendations from effective permissions; correlates with this repo's findings (the tests use synthetic findings today) |
 | zero-trust-mcp | [ReneeBuildsTech/zero-trust-mcp](https://github.com/ReneeBuildsTech/zero-trust-mcp) | Platform sibling: zero-trust access-control proxy for MCP servers; its audit output is designed to pair with this repo's and ciem-engine's findings (exporter-only) |
 

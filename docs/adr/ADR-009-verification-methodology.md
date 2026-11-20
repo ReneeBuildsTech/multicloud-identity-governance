@@ -111,6 +111,13 @@ not inferred from a prior success.
   quiet would still checkpoint forward on each run. Decision: reuse the
   table as an explicitly labeled historical snapshot, with the caveat
   carried into the panel title itself, not just this log.
+  **Revision note (2026-11-20):** "Confirmed stopped" is superseded. That
+  finding reflected a point-in-time check of the three signals above, and
+  rows were in fact still being delivered through 2026-10-16 by a
+  hand-deployed poller on okta-aws-siem-stage2's EC2 instance, whose timer
+  was paused that day (see `ADR-008`'s data-accuracy note). The panel now
+  reads the deduplicated `okta_siem_logs_dedup` view; the signals above are
+  preserved as written.
 
 ### 4. Correct your own claims — or state honest uncertainty — when evidence doesn't cleanly resolve
 

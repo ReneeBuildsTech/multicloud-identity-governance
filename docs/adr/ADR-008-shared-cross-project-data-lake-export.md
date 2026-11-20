@@ -29,6 +29,17 @@
 > per-event count isn't possible against it as defined today. Not fixed
 > as of this note.
 
+> **Revision note (2026-11-20):** The data-accuracy note above is preserved
+> as written on 2026-10-16. On 2026-10-19, okta-aws-siem-stage2 added a
+> `uuid` column to the `okta_siem_logs` Glue table and a Terraform-managed
+> `okta_siem_logs_dedup` view that keeps one row per `uuid` (falling back
+> to a key built from `target` and `published` when `uuid` is null), so a
+> per-event count is now possible through that view, and "Not fixed as of
+> this note" is superseded for that purpose. The base table still holds
+> the duplicate rows. The upstream poller's timer was paused on
+> 2026-10-16, so no new rows arrive from it. MIG's Grafana panel now
+> queries the view, so the rows it shows are distinct events.
+
 ## Context
 
 By Phase 4.6, MIG had its own working data lake pipeline: reconciliation
