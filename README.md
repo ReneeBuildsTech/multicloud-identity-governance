@@ -246,10 +246,23 @@ loginctl enable-linger "$(whoami)"
 # systemctl --user enable --now mcig-reconcile.timer
 
 # 8. Optional: observability stack (Prometheus/Grafana/Alertmanager)
-GRAFANA_PW=$(openssl rand -base64 18 | tr -d '/+=')
+#    The Grafana admin password and the two Athena datasource values live
+#    in a mode-600 vars file outside the repo, so a re-run supplies the
+#    same values. Grafana applies the admin password only when its data
+#    volume is first initialised, so a password generated anew on each
+#    run would drift from the real one.
+VF="$HOME/.config/mig-observability-vars.json"
+# First run only: create the file, then replace the two Athena
+# placeholders with real values before continuing.
+[ -e "$VF" ] || (umask 077; cat > "$VF" <<EOF
+{"grafana_admin_password": "$(openssl rand -base64 18 | tr -d '/+=')",
+ "athena_aws_access_key_id": "<AWS key id for the Athena datasource>",
+ "athena_aws_secret_access_key": "<its secret access key>"}
+EOF
+)
 ansible-playbook -i ansible/inventory/hosts.ini \
   ansible/playbooks/provision_mig_observability.yml \
-  -e "grafana_admin_password=${GRAFANA_PW}"
+  -e "@${VF}"
 ```
 
 ---

@@ -39,9 +39,21 @@ ansible/
 ## Reproducing this from scratch
 
 ```bash
-# 1. Grafana admin credentials — generated fresh, never committed, never
-#    silently defaulted (the playbook fails loudly if this isn't passed).
-GRAFANA_PW=$(openssl rand -base64 18 | tr -d '/+=')
+# 1. Credentials: a mode-600 vars file outside the repo, never committed,
+#    never silently defaulted (the playbook fails loudly if a value is
+#    missing). It holds grafana_admin_password plus the two Athena
+#    datasource values, athena_aws_access_key_id and
+#    athena_aws_secret_access_key. Create it once; later runs reuse it,
+#    because Grafana applies the admin password only at first start.
+VF="$HOME/.config/mig-observability-vars.json"
+# First run only: create the file, then replace the two Athena
+# placeholders with real values before continuing.
+[ -e "$VF" ] || (umask 077; cat > "$VF" <<EOF
+{"grafana_admin_password": "$(openssl rand -base64 18 | tr -d '/+=')",
+ "athena_aws_access_key_id": "<AWS key id for the Athena datasource>",
+ "athena_aws_secret_access_key": "<its secret access key>"}
+EOF
+)
 
 # 2. Apply everything via Ansible (kubernetes.core.k8s module) — this is
 #    the deliberate objective for this sub-wave: dashboards + alerting
@@ -49,7 +61,7 @@ GRAFANA_PW=$(openssl rand -base64 18 | tr -d '/+=')
 #    configmap --from-file` / manual ConfigMap edits.
 ansible-playbook -i ansible/inventory/hosts.ini \
   ansible/playbooks/provision_mig_observability.yml \
-  -e "grafana_admin_password=${GRAFANA_PW}"
+  -e "@${VF}"
 
 # Re-running the same command is idempotent — verified live, second run
 # reports changed=0 across every task (see ITDR_WAVE_BUILD_LOG.md).

@@ -9,7 +9,7 @@ future, unprioritized add-on, not part of the core project.
 - Terraform: `terraform plan` / `terraform apply` from `terraform/gcp-hosting/`
 - Kubernetes: `kubectl apply -f k8s/` — confirm live state with `kubectl get`
   after every apply, don't assume success from a clean exit code
-- Ansible: `ansible-playbook -i ansible/inventory/hosts.ini ansible/playbooks/provision_mig_observability.yml -e "grafana_admin_password=..."`
+- Ansible: `ansible-playbook -i ansible/inventory/hosts.ini ansible/playbooks/provision_mig_observability.yml -e "@$HOME/.config/mig-observability-vars.json"` (mode-600 file holding grafana_admin_password, athena_aws_access_key_id and athena_aws_secret_access_key)
   — idempotent, confirm with a second run reporting `changed=0`
 - Tests: `source venv/bin/activate && python -m pytest tests/ -q`
 
